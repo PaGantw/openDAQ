@@ -33,6 +33,10 @@ set(DAQ_STUDIO_CORE_SOURCES
     src/core/channel_registry.cpp
     src/core/acquisition_engine.h
     src/core/acquisition_engine.cpp
+    src/core/record_writers.h
+    src/core/record_writers.cpp
+    src/core/recorder.h
+    src/core/recorder.cpp
 )
 
 set(DAQ_STUDIO_UI_SOURCES
@@ -104,6 +108,9 @@ endif()
 
 # Smoke test: start an openDAQ instance, add a simulated device, list its channels.
 enable_testing()
+add_executable(daq_studio_recording_test tests/recording_test.cpp)
+target_link_libraries(daq_studio_recording_test PRIVATE daq_studio_core)
+add_test(NAME daq_studio_recording_test COMMAND daq_studio_recording_test)
 add_test(NAME daq_studio_self_test COMMAND daq_studio --self-test)
 set_tests_properties(daq_studio_self_test PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

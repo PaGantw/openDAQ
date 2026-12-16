@@ -1,0 +1,134 @@
+// Self-contained test for the recorder (CSV / TDMS, manual and triggered). No openDAQ device needed.
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTextStream>
+
+#include <cmath>
+#include <cstdio>
+
+#include "core/recorder.h"
+
+using namespace daq_studio;
+
+static int failures = 0;
+#define CHECK(cond)                                                          \
+    do                                                                       \
+    {                                                                        \
+        if (!(cond))                                                         \
+        {                                                                    \
+            std::printf("FAILED line %d: %s\n", __LINE__, #cond);            \
+            ++failures;                                                      \
+        }                                                                    \
+    } while (0)
+
+static ChannelPtr makeChannel(const QString& name, double rate)
+{
+    auto c = std::make_shared<Channel>();
+    c->id = name;
+    c->name = name;
+    c->unit = QStringLiteral("V");
+    c->sampleRate = rate;
+    return c;
+}
+
+// Feeds a 1 Hz sine (ch0) and a ramp (ch1) at 1 kS/s for `seconds`, in chunks of 100 samples.
+static void feed(Recorder& rec, const std::vector<ChannelPtr>& ch, double seconds, double startTime = 0.0)
+{
+    const double rate = 1000.0;
+    const size_t total = static_cast<size_t>(seconds * rate);
+    for (size_t off = 0; off < total; off += 100)
+    {
+        std::vector<double> t(100), a(100), b(100);
+        for (size_t i = 0; i < 100; ++i)
+        {
+            t[i] = startTime + static_cast<double>(off + i) / rate;
+            a[i] = std::sin(2.0 * M_PI * t[i]);
+            b[i] = t[i];
+        }
+        rec.onSamples(ch[0], t.data(), a.data(), 100);
+        rec.onSamples(ch[1], t.data(), b.data(), 100);
+    }
+}
+
+static QStringList readLines(const QString& path)
+{
+    QFile f(path);
+    QStringList lines;
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text))
+        lines = QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    return lines;
+}
+
+int main(int argc, char** argv)
+{
+    QCoreApplication app(argc, argv);
+    QTemporaryDir dir;
+    if (argc > 1)
+        dir.setAutoRemove(false);
+    const QString folder = argc > 1 ? QString::fromLocal8Bit(argv[1]) : dir.path();
+
+    const std::vector<ChannelPtr> ch{makeChannel(QStringLiteral("Sine"), 1000.0), makeChannel(QStringLiteral("Ramp, x"), 1000.0)};
+
+    // --- manual recording, 2 s limit, CSV + TDMS
+    {
+        Recorder rec;
+        RecordSettings s;
+        s.folder = folder;
+        s.baseName = QStringLiteral("manual");
+        s.csv = true;
+        s.tdms = true;
+        s.maxSeconds = 2.0;
+        CHECK(rec.start(ch, s).isEmpty());
+        CHECK(rec.state() == Recorder::State::Recording);
+        feed(rec, ch, 3.0);
+        CHECK(rec.state() == Recorder::State::Idle);  // stopped by the time limit
+
+        QStringList csv;
+        for (const auto& f : QDir(folder).entryList({QStringLiteral("manual_*.csv")}))
+            csv = readLines(QDir(folder).filePath(f));
+        CHECK(csv.size() > 2000);
+        CHECK(csv.contains(QStringLiteral("time [s],Sine [V],\"Ramp, x [V]\"")));
+        // data row for t = 0.250 -> sin(pi/2) = 1
+        bool found = false;
+        for (const auto& l : csv)
+            if (l.startsWith(QStringLiteral("0.25,1,0.25")))
+                found = true;
+        CHECK(found);
+        CHECK(!QDir(folder).entryList({QStringLiteral("manual_*.tdms")}).isEmpty());
+    }
+
+    // --- triggered recording: ramp crosses 1.0 at t = 1 s, pre 0.2 s, post 0.5 s
+    {
+        Recorder rec;
+        RecordSettings s;
+        s.folder = folder;
+        s.baseName = QStringLiteral("trig");
+        s.triggered = true;
+        s.triggerChannelId = QStringLiteral("Ramp, x");
+        s.triggerLevel = 1.0;
+        s.preSeconds = 0.2;
+        s.postSeconds = 0.5;
+        CHECK(rec.start(ch, s).isEmpty());
+        CHECK(rec.state() == Recorder::State::Armed);
+        feed(rec, ch, 0.9);
+        CHECK(rec.state() == Recorder::State::Armed);
+        feed(rec, ch, 3.0, 0.9);  // continues at t = 0.9
+        CHECK(rec.state() == Recorder::State::Idle);
+        QStringList csv;
+        for (const auto& f : QDir(folder).entryList({QStringLiteral("trig_*.csv")}))
+            csv = readLines(QDir(folder).filePath(f));
+        // header (4 lines) + ~0.7 s * 1000 rows
+        const int rows = static_cast<int>(csv.size()) - 4;
+        CHECK(rows > 650 && rows < 750);
+        bool negative = false;
+        for (const auto& l : csv)
+            if (l.startsWith(QStringLiteral("-0.2,")) || l.startsWith(QStringLiteral("-0.199")))
+                negative = true;
+        CHECK(negative);
+    }
+
+    std::printf(failures == 0 ? "RECORDING TEST PASSED (files in %s)\n" : "RECORDING TEST FAILED\n", qPrintable(folder));
+    return failures == 0 ? 0 : 1;
+}
