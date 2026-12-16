@@ -109,7 +109,7 @@ Qt 線上安裝程式**必須登入 Qt 帳號**才能使用。
 
 在元件清單中：
 
-1. 展開 **Qt** → 展開最新的 **Qt 6.x.y**（例如 `Qt 6.10.1`，選清單裡最新、不是 Preview/Beta 的版本即可）。
+1. 展開 **Qt** → 展開最新的 **Qt 6.x.y**（例如 `Qt 6.12.1`，選清單裡最新、不是 Preview/Beta 的版本即可）。
 2. 只需要勾選：
    - ✅ **MSVC 2022 64-bit**　← 一定要勾這個，**不要**只勾 MinGW 或 ARM64
 3. 其他子項目（Sources、Qt Debug Information Files、Android、WebAssembly、Qt Charts 等）**都不需要勾**，可以省下大量空間與下載時間。
@@ -122,11 +122,11 @@ Qt 線上安裝程式**必須登入 Qt 帳號**才能使用。
 **確認成功：** 安裝完成後，檔案總管中應該存在類似以下的資料夾（版本號以你實際安裝的為準）：
 
 ```
-D:\Qt\6.10.1\msvc2022_64\bin\windeployqt.exe
-D:\Qt\6.10.1\msvc2022_64\lib\cmake\Qt6\Qt6Config.cmake
+D:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe
+D:\Qt\6.12.1\msvc2022_64\lib\cmake\Qt6\Qt6Config.cmake
 ```
 
-請記下 **`D:\Qt\6.10.1\msvc2022_64`** 這個路徑（版本號換成你的），下一步會用到。
+請記下 **`D:\Qt\6.12.1\msvc2022_64`** 這個路徑（版本號換成你的），下一步會用到。
 
 ---
 
@@ -139,7 +139,7 @@ CMake 透過環境變數 `CMAKE_PREFIX_PATH` 找到 Qt。設定一次之後就�
 開一個命令提示字元，執行（**路徑換成你的 Qt 版本**）：
 
 ```bat
-setx CMAKE_PREFIX_PATH "D:\Qt\6.10.1\msvc2022_64"
+setx CMAKE_PREFIX_PATH "D:\Qt\6.12.1\msvc2022_64"
 ```
 
 看到「成功: 已儲存指定的值。」即可。
@@ -149,7 +149,7 @@ setx CMAKE_PREFIX_PATH "D:\Qt\6.10.1\msvc2022_64"
 1. 開始功能表搜尋「**編輯您帳戶的環境變數**」並開啟。
 2. 在上半部「使用者變數」按「新增」：
    - 變數名稱：`CMAKE_PREFIX_PATH`
-   - 變數值：`D:\Qt\6.10.1\msvc2022_64`
+   - 變數值：`D:\Qt\6.12.1\msvc2022_64`
 3. 按確定關閉。
 
 **確認成功：** 關掉所有命令提示字元，**重新開一個**，執行：
@@ -158,7 +158,7 @@ setx CMAKE_PREFIX_PATH "D:\Qt\6.10.1\msvc2022_64"
 echo %CMAKE_PREFIX_PATH%
 ```
 
-應該印出 `D:\Qt\6.10.1\msvc2022_64`。
+應該印出 `D:\Qt\6.12.1\msvc2022_64`。
 
 > ⚠️ 環境變數只對「設定之後才開啟」的視窗有效。如果 Visual Studio 已經開著，也要關掉重開。
 
@@ -207,7 +207,7 @@ cmake --preset "x64/msvc-22/daq-studio"
 **確認成功：** 輸出中出現
 
 ```
--- [openDAQ] DAQ Studio 0.1.0: using Qt 6.10.1 from D:/Qt/6.10.1/msvc2022_64/lib/cmake/Qt6
+-- [openDAQ] DAQ Studio 0.1.0: using Qt 6.12.1 from D:/Qt/6.12.1/msvc2022_64/lib/cmake/Qt6
 ...
 -- Configuring done
 -- Generating done
@@ -314,7 +314,7 @@ cmake --build --preset "x64/msvc-22/daq-studio" --parallel
 |---|---|---|
 | `'cmake' 不是內部或外部命令` | CMake 沒加入 PATH，或視窗在安裝前就開著 | 重開命令提示字元；仍不行就重裝 CMake 並勾選「Add CMake to the system PATH」 |
 | `'git' 不是內部或外部命令` | 同上 | 重開命令提示字元，或重裝 Git |
-| `DAQ Studio needs Qt 6 (Widgets), but CMake could not find it.` | CMake 找不到 Qt | 確認第 5 步的 `CMAKE_PREFIX_PATH` 指向 `...\msvc2022_64`（不是 `D:\Qt` 或 `D:\Qt\6.10.1`）；重開視窗；然後**刪除** `build\x64\msvc-22\daq-studio` 資料夾再重跑第 7 步 |
+| `DAQ Studio needs Qt 6 (Widgets), but CMake could not find it.` | CMake 找不到 Qt | 確認第 5 步的 `CMAKE_PREFIX_PATH` 指向 `...\msvc2022_64`（不是 `D:\Qt` 或 `D:\Qt\6.12.1`）；重開視窗；然後**刪除** `build\x64\msvc-22\daq-studio` 資料夾再重跑第 7 步 |
 | `Could not find a configuration file for package "Qt6"` 且提到 `mingw` 或 `arm64` | 安裝 Qt 時沒勾 **MSVC 2022 64-bit** | 開「Qt Maintenance Tool」（`D:\Qt\MaintenanceTool.exe`）→ Add or remove components → 補勾 MSVC 2022 64-bit |
 | `Generator Visual Studio 17 2022 could not find any instance of Visual Studio` | 沒安裝 VS 2022 或沒勾「使用 C++ 的桌面開發」 | 開「Visual Studio Installer」→ 修改 → 勾選該工作負載 |
 | `No such preset in ...: "x64/msvc-22/daq-studio"` | 不在 `C:\dev\openDAQ` 執行，或還沒切到含 DAQ Studio 的分支 | `cd /d C:\dev\openDAQ`；執行第 6 步的 `git checkout` |
@@ -322,7 +322,7 @@ cmake --build --preset "x64/msvc-22/daq-studio" --parallel
 | 下載第三方函式庫失敗（`Failed to clone` / `download ... failed`） | 網路、公司防火牆或 Proxy 阻擋 GitHub | 確認可開啟 github.com；公司網路需設定 `HTTPS_PROXY`；刪除 `build` 資料夾後重試 |
 | `fatal error C1083: Cannot open include file` 且路徑很長，或 `Filename too long` | 路徑超過 Windows 260 字元上限 | 把原始碼放在 `C:\dev\openDAQ` 這種短路徑；執行 `git config --global core.longpaths true`；必要時以系統管理員身分在 PowerShell 執行 `New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force` 後重開機 |
 | `fatal error C1060: compiler is out of heap space` 或編譯中電腦極慢 | 平行編譯太多、記憶體不足 | 把 `--parallel` 改成 `--parallel 2` |
-| 執行 `daq_studio.exe` 時說找不到 `Qt6Core.dll` / `Qt6Widgets.dll` | windeployqt 沒執行成功 | 在命令列執行 `D:\Qt\6.10.1\msvc2022_64\bin\windeployqt.exe daq_studio.exe`（在 `bin\Release` 內） |
+| 執行 `daq_studio.exe` 時說找不到 `Qt6Core.dll` / `Qt6Widgets.dll` | windeployqt 沒執行成功 | 在命令列執行 `D:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe daq_studio.exe`（在 `bin\Release` 內） |
 | 執行時說找不到 `qwindows.dll` 或「This application failed to start because no Qt platform plugin could be initialized」 | 同上（缺 `platforms\qwindows.dll`） | 同上，執行 windeployqt |
 | `SELF-TEST FAILED` 且訊息提到 `daqref` / `not found` / `NotFound` | 模擬裝置模組沒有編譯出來，或不在 exe 旁邊 | 確認 `bin\Release\` 內有 `ref_device_module-64-3.module.dll`；重跑第 8 步 |
 | 「新增裝置」掃描很久或看不到網路上的實體裝置 | 防火牆擋住 mDNS（UDP 5353），或裝置不在同一網段 | 允許 `daq_studio.exe` 通過防火牆（私人網路）；或直接手動輸入裝置 IP，例如 `daq.nd://192.168.1.10` |
