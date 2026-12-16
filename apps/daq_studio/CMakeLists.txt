@@ -124,6 +124,8 @@ target_link_libraries(daq_studio_panels_shot PRIVATE daq_studio_core Qt6::Widget
 add_executable(daq_studio_dsp_test tests/dsp_test.cpp)
 target_link_libraries(daq_studio_dsp_test PRIVATE daq_studio_core)
 add_test(NAME daq_studio_dsp_test COMMAND daq_studio_dsp_test)
+# the build presets only build the "daq_studio" target: build the tests with it so ctest can run them
+add_dependencies(daq_studio daq_studio_recording_test daq_studio_dsp_test)
 add_test(NAME daq_studio_self_test COMMAND daq_studio --self-test)
 set_tests_properties(daq_studio_self_test PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
