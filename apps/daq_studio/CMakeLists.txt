@@ -38,6 +38,8 @@ set(DAQ_STUDIO_CORE_SOURCES
     src/core/record_writers.cpp
     src/core/recorder.h
     src/core/recorder.cpp
+    src/core/file_reader.h
+    src/core/file_reader.cpp
     src/core/dsp.h
     src/core/dsp.cpp
     src/core/math_engine.h
@@ -74,6 +76,10 @@ set(DAQ_STUDIO_UI_SOURCES
     src/ui/panels.h
     src/ui/panels.cpp
     src/ui/panel_factory.cpp
+    src/ui/math_dialog.h
+    src/ui/math_dialog.cpp
+    src/ui/recording_panel.h
+    src/ui/recording_panel.cpp
     src/ui/panels_extra.h
     src/ui/panels_extra.cpp
 )

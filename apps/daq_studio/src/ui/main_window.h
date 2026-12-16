@@ -44,6 +44,9 @@ class DashboardPage;
 class DashboardPanel;
 class LearnController;
 class LearnPanel;
+class MathEngine;
+class Recorder;
+class RecordingPanel;
 class PropertyPanel;
 
 // Main window: devices and their properties (left), plots and values (center), channel table and log (bottom)
@@ -82,6 +85,7 @@ private Q_SLOTS:
     void restartIfRunning();
     void tick();
     void addPanelToCurrentPage(const QString& typeId);
+    void addMathChannel();
 
 private:
     void createActions();
@@ -102,6 +106,10 @@ private:
     std::unique_ptr<DaqSession> session_;
     std::unique_ptr<ChannelRegistry> registry_;
     std::unique_ptr<AcquisitionEngine> engine_;
+    std::unique_ptr<Recorder> recorder_;
+    std::unique_ptr<MathEngine> math_;
+    RecordingPanel* recordingPanel_ = nullptr;
+    QDockWidget* recordDock_ = nullptr;
 
     LearnController* learnController_ = nullptr;
     LearnPanel* learnPanel_ = nullptr;

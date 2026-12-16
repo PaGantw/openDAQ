@@ -26,9 +26,13 @@
 
 #include "core/acquisition_engine.h"
 #include "core/channel_registry.h"
+#include "core/math_engine.h"
+#include "core/recorder.h"
 #include "core/daq_session.h"
 #include "ui/add_device_dialog.h"
 #include "ui/channel_table_widget.h"
+#include "ui/math_dialog.h"
+#include "ui/recording_panel.h"
 #include "ui/dashboard_page.h"
 #include "ui/learn_controller.h"
 #include "ui/learn_panel.h"
@@ -76,6 +80,10 @@ MainWindow::MainWindow(const QString& modulePath, QWidget* parent)
 
     registry_ = std::make_unique<ChannelRegistry>();
     engine_ = std::make_unique<AcquisitionEngine>();
+    recorder_ = std::make_unique<Recorder>();
+    math_ = std::make_unique<MathEngine>(*registry_, *engine_);
+    engine_->addSink(math_.get());
+    engine_->addSink(recorder_.get());
     learnController_ = new LearnController(this);
     const QSettings settings;
     registry_->loadSettings(settings.value(QStringLiteral("channels")).toByteArray());
@@ -221,6 +229,7 @@ void MainWindow::toggleAcquisition()
     }
     loggedGaps_ = 0;
     sinceGapLog_.invalidate();
+    math_->reset();
     const QString error = engine_->start(channels);
     if (!error.isEmpty())
         log(tr("無法開始擷取：%1").arg(error));
@@ -246,8 +255,23 @@ void MainWindow::restartIfRunning()
         engine_->stop();
         const auto channels = registry_->deviceChannels();
         if (!channels.empty())
+        {
+            math_->reset();
             engine_->start(channels);
+        }
     });
+}
+
+void MainWindow::addMathChannel()
+{
+    if (registry_->channels().empty())
+    {
+        log(tr("請先連線裝置，才能建立數學通道。"));
+        return;
+    }
+    MathDialog dialog(*registry_, this);
+    if (dialog.exec() == QDialog::Accepted)
+        log(tr("已新增數學通道，可在通道表勾選顯示、在面板選用，也能一起錄製。"));
 }
 
 void MainWindow::addPanelToCurrentPage(const QString& typeId)
@@ -290,6 +314,11 @@ void MainWindow::createDocks()
     log_->setMaximumBlockCount(5000);
     logDock_ = addDock(tr("訊息紀錄"), "logDock", log_, Qt::BottomDockWidgetArea);
     tabifyDockWidget(channelDock_, logDock_);
+    recordingPanel_ = new RecordingPanel(*registry_, *engine_, *recorder_, this);
+    recordingPanel_->setStartAcquisition([this] { startAcquisition(); });
+    connect(recordingPanel_, &RecordingPanel::message, this, &MainWindow::log);
+    recordDock_ = addDock(tr("錄製"), "recordDock", recordingPanel_, Qt::BottomDockWidgetArea);
+    tabifyDockWidget(channelDock_, recordDock_);
     channelDock_->raise();
 
     learnPanel_ = new LearnPanel(this);
@@ -318,6 +347,9 @@ void MainWindow::createActions()
     auto* fileMenu = menuBar()->addMenu(tr("檔案(&F)"));
     auto* quitAction = fileMenu->addAction(tr("結束(&X)"), this, &QWidget::close);
     quitAction->setShortcut(QKeySequence::Quit);
+
+    auto* analysisMenu = menuBar()->addMenu(tr("分析(&N)"));
+    analysisMenu->addAction(tr("新增數學通道(&M)…"), this, &MainWindow::addMathChannel);
 
     auto* deviceMenu = menuBar()->addMenu(tr("裝置(&D)"));
     addAction_ = deviceMenu->addAction(tr("新增裝置(&A)…"), this, &MainWindow::addDevice);

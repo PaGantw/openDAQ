@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/file_reader.h"
 #include "core/recorder.h"
 
 #ifndef M_PI
@@ -20,6 +21,7 @@
 using namespace daq_studio;
 
 static int failures = 0;
+#define NEAR(a, b, tol) CHECK(std::fabs((a) - (b)) <= (tol))
 #define CHECK(cond)                                                          \
     do                                                                       \
     {                                                                        \
@@ -104,6 +106,28 @@ int main(int argc, char** argv)
                 found = true;
         CHECK(found);
         CHECK(!QDir(folder).entryList({QStringLiteral("manual_*.tdms")}).isEmpty());
+
+        // read both files back
+        for (const char* pattern : {"manual_*.csv", "manual_*.tdms"})
+        {
+            const auto names = QDir(folder).entryList({QString::fromLatin1(pattern)});
+            CHECK(!names.isEmpty());
+            std::vector<LoadedChannel> loaded;
+            const QString error = readRecording(QDir(folder).filePath(names.value(0)), loaded);
+            CHECK(error.isEmpty());
+            CHECK(loaded.size() == 2);
+            if (loaded.size() == 2)
+            {
+                CHECK(loaded[0].name == QStringLiteral("Sine"));
+                CHECK(loaded[1].name == QStringLiteral("Ramp, x"));
+                CHECK(loaded[0].unit == QStringLiteral("V"));
+                CHECK(loaded[0].v.size() >= 2000 && loaded[0].v.size() <= 2100);
+                NEAR(loaded[0].sampleRate, 1000.0, 1e-6);
+                NEAR(loaded[0].v[250], 1.0, 1e-6);
+                NEAR(loaded[1].v[1500], 1.5, 1e-9);
+                NEAR(loaded[0].t[250], 0.25, 1e-9);
+            }
+        }
     }
 
     // --- triggered recording: ramp crosses 1.0 at t = 1 s, pre 0.2 s, post 0.5 s
