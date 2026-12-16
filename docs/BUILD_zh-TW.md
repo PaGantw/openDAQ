@@ -158,6 +158,14 @@ setx CMAKE_PREFIX_PATH "D:\Qt\6.12.1\msvc2022_64"
 echo %CMAKE_PREFIX_PATH%
 ```
 
+> 若你用的是 **PowerShell**（提示字元開頭是 `PS C:\...>`），請改用：
+>
+> ```powershell
+> echo $env:CMAKE_PREFIX_PATH
+> ```
+>
+> 本教學的指令都以「命令提示字元」(cmd) 為主；`setx`、`git`、`cmake` 在 PowerShell 也能直接用，但 `cd /d` 在 PowerShell 要改成 `cd`。
+
 應該印出 `D:\Qt\6.12.1\msvc2022_64`。
 
 > ⚠️ 環境變數只對「設定之後才開啟」的視窗有效。如果 Visual Studio 已經開著，也要關掉重開。
