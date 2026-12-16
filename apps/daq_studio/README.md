@@ -5,7 +5,7 @@
 目前狀態：**M0 專案骨架**
 
 - Qt 6 主視窗：裝置與通道樹、屬性檢視、訊息紀錄
-- 建立 openDAQ instance，連線模擬裝置（`daqref://device0`、`daqref://device1`）或網路上的 openDAQ 裝置（例如 `daq.nd://192.168.1.10`）
+- 建立 openDAQ instance，連線模擬裝置（`daqref://device0`、`daqref://device1`）或網路上的 openDAQ 裝置（例如 `daq.nd://192.168.1.10`；HBK BMX60 等 LT 串流裝置用 `daq.lt://<IP>:80/stream`，省略 port 時會自動判斷 7414 或 80）
 - 列出裝置、通道、訊號（資料型別、單位、時間軸訊號）
 - `daq_studio --self-test`：不開視窗，自動加入模擬裝置並列出通道，成功回傳 0（CI 使用）
 
@@ -38,6 +38,8 @@ ctest --test-dir build/x64/gcc/daq-studio/release/apps/daq_studio --output-on-fa
 | `--self-test` | 加入模擬裝置、列出通道後結束（成功回傳 0） |
 | `--device <連線字串>` | `--self-test` 使用的裝置，預設 `daqref://device0` |
 | `--connect <連線字串>` | 開啟視窗後自動連線（可重複） |
+| `--diagnose <連線字串>` | 連線除錯：列出已載入模組與支援的連線字串、搜尋裝置、連線並讀取每個訊號數秒 |
+| `--log-file <檔案>` | `--diagnose` 的 openDAQ debug 日誌，預設為暫存資料夾的 `daq_studio_diagnose.log` |
 | `--module-path <資料夾>` | openDAQ 模組所在資料夾，預設為執行檔所在資料夾 |
 
 ## 程式結構
@@ -48,6 +50,7 @@ apps/daq_studio/
 └── src/
     ├── main.cpp                 # 進入點、命令列參數、--self-test
     ├── core/daq_session.*       # openDAQ instance 包裝（不含 UI，可供測試使用）
+    ├── core/diagnostics.*       # --diagnose 連線除錯
     └── ui/
         ├── main_window.*        # 主視窗
         └── add_device_dialog.*  # 裝置探索 / 連線對話框

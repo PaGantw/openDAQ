@@ -2,9 +2,13 @@
 
 #include <opendaq/version.h>
 
+#include <QRegularExpression>
 #include <QStringList>
+#include <QTcpSocket>
 
+#include <chrono>
 #include <stdexcept>
+#include <thread>
 
 namespace daq_studio
 {
@@ -40,9 +44,6 @@ QString sampleTypeName(daq::SampleType type)
     }
 }
 
-namespace
-{
-
 SignalSnapshot snapshotSignal(const daq::SignalPtr& signal)
 {
     SignalSnapshot s;
@@ -60,10 +61,71 @@ SignalSnapshot snapshotSignal(const daq::SignalPtr& signal)
     return s;
 }
 
+namespace
+{
+
+constexpr quint16 LtDefaultPort = 7414;
+constexpr quint16 HttpPort = 80;
+constexpr int PortProbeTimeoutMs = 1500;
+
+bool isLtStreaming(const QString& connectionString)
+{
+    return connectionString.startsWith(QLatin1String("daq.lt://")) || connectionString.startsWith(QLatin1String("daq.ws://"));
+}
+
+bool isPortOpen(const QString& host, quint16 port)
+{
+    QTcpSocket socket;
+    socket.connectToHost(host, port);
+    const bool open = socket.waitForConnected(PortProbeTimeoutMs);
+    socket.abort();
+    return open;
+}
+
+// LT streaming devices announce their signals after the connection is established.
+// Returns when the signal count has stopped changing, or after the timeout.
+void waitForSignals(const daq::DevicePtr& device)
+{
+    using namespace std::chrono;
+    constexpr auto Timeout = seconds(6);
+    constexpr auto SettleTime = seconds(1);
+
+    const auto start = steady_clock::now();
+    auto lastChange = start;
+    daq::SizeT count = 0;
+    while (steady_clock::now() - start < Timeout)
+    {
+        const auto current = device.getSignals().getCount();
+        if (current != count)
+        {
+            count = current;
+            lastChange = steady_clock::now();
+        }
+        if (count > 0 && steady_clock::now() - lastChange >= SettleTime)
+            return;
+        std::this_thread::sleep_for(milliseconds(50));
+    }
+}
+
+// openDAQ only reports "Failed to create device" when no module knows the prefix.
+bool isPrefixSupported(const daq::InstancePtr& instance, const QString& prefix)
+{
+    for (const auto& module : instance.getModuleManager().getModules())
+        for (const auto& [id, type] : module.getAvailableDeviceTypes())
+            if (toQString(type.getConnectionStringPrefix()) == prefix)
+                return true;
+    return false;
+}
+
 }  // namespace
 
 DaqSession::DaqSession(const QString& modulePath)
     : instance_(daq::Instance(modulePath.toStdString()))
+{
+}
+
+DaqSession::DaqSession(const daq::InstancePtr& instance)
+    : instance_(instance)
 {
 }
 
@@ -101,11 +163,42 @@ QVector<AvailableDeviceInfo> DaqSession::availableDevices()
     return result;
 }
 
-void DaqSession::addDevice(const QString& connectionString)
+QString DaqSession::resolveConnectionString(const QString& connectionString)
 {
+    // prefix, host (name, IPv4 or [IPv6]), optional path - and no port
+    static const QRegularExpression withoutPort(QStringLiteral(R"(^(daq\.(?:lt|ws)://)(\[[^\]]+\]|[^:/\[\]\s]+)(/.*)?$)"));
+    const auto match = withoutPort.match(connectionString);
+    if (!match.hasMatch())
+        return connectionString;
+
+    QString host = match.captured(2);
+    if (host.startsWith(QLatin1Char('[')))
+        host = host.mid(1, host.size() - 2);
+    if (isPortOpen(host, LtDefaultPort) || !isPortOpen(host, HttpPort))
+        return connectionString;
+
+    QString path = match.captured(3);
+    if (path.isEmpty() || path == QLatin1String("/"))
+        path = QStringLiteral("/stream");
+    return match.captured(1) + match.captured(2) + QStringLiteral(":%1").arg(HttpPort) + path;
+}
+
+daq::DevicePtr DaqSession::addDevice(const QString& connectionString)
+{
+    const auto prefixEnd = connectionString.indexOf(QLatin1String("://"));
+    const QString prefix = connectionString.left(prefixEnd);
+    if (prefixEnd > 0 && prefix != QLatin1String("daq") && !isPrefixSupported(instance_, prefix))
+    {
+        throw std::runtime_error("No loaded openDAQ module supports \"" + prefix.toStdString() +
+                                 "://\". Check that the matching *.module.dll / *.module.so is in the module folder.");
+    }
+
     try
     {
-        instance_.addDevice(connectionString.toStdString());
+        const auto device = instance_.addDevice(resolveConnectionString(connectionString).toStdString());
+        if (isLtStreaming(connectionString))
+            waitForSignals(device);
+        return device;
     }
     catch (const daq::DaqException& e)
     {
@@ -179,6 +272,18 @@ QVector<DeviceSnapshot> DaqSession::devices() const
 
             d.channels.push_back(c);
         }
+
+        QStringList deviceDomainIds;
+        for (const auto& signal : device.getSignals())
+        {
+            d.signalList.push_back(snapshotSignal(signal));
+            const auto domain = signal.getDomainSignal();
+            if (domain.assigned())
+                deviceDomainIds.push_back(toQString(domain.getGlobalId()));
+        }
+        for (auto& s : d.signalList)
+            s.isDomainSignal = deviceDomainIds.contains(s.globalId);
+
         result.push_back(d);
     }
     return result;

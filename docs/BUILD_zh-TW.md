@@ -340,6 +340,8 @@ cmake --build --preset "x64/msvc-22/daq-studio" --parallel
 | 執行時說找不到 `qwindows.dll` 或「This application failed to start because no Qt platform plugin could be initialized」 | 同上（缺 `platforms\qwindows.dll`） | 同上，執行 windeployqt |
 | `SELF-TEST FAILED` 且訊息提到 `daqref` / `not found` / `NotFound` | 模擬裝置模組沒有編譯出來，或不在 exe 旁邊 | 確認 `bin\Release\` 內有 `ref_device_module-64-3.module.dll`；重跑第 8 步 |
 | 「新增裝置」掃描很久或看不到網路上的實體裝置 | 防火牆擋住 mDNS（UDP 5353），或裝置不在同一網段 | 允許 `daq_studio.exe` 通過防火牆（私人網路）；或直接手動輸入裝置 IP，例如 `daq.nd://192.168.1.10` |
+| 編譯時出現 `無法開啟包含檔案: 'nlohmann/json.hpp'` | 舊的 build 資料夾第一次啟用 WebSocket 串流時，產生的專案檔不完整 | 再執行一次 `cmake --preset "x64/msvc-22/daq-studio"`（參數同前），然後重新編譯 |
+| 連線 `daq.lt://…`（例如 BMX60）出現 `No loaded openDAQ module supports` 或 `Failed to create device` | 缺少 `ws_stream_cl_module-*.module.dll`，或 port 不對（BMX60 使用 port 80） | 更新原始碼後重新 configure 與編譯；連線字串寫成 `daq.lt://<裝置 IP>:80/stream`；仍失敗時執行 `daq_studio.exe --diagnose <連線字串>` |
 | `--self-test` 在命令列沒有印出任何文字 | 在 PowerShell ISE 或某些終端中，GUI 程式無法附加主控台 | 改用一般的「命令提示字元」(cmd) 或 Windows Terminal；或用第 9-1 步的 `ctest` 指令 |
 
 若遇到表格以外的錯誤，請把**第一個** `error` 出現處前後約 30 行的訊息複製下來回報，會比較容易判斷。

@@ -218,7 +218,26 @@ void MainWindow::refreshTree()
     if (!session_)
         return;
 
+    const auto addSignalItem = [](QTreeWidgetItem* parent, const SignalSnapshot& signal)
+    {
+        QString description = signal.sampleType;
+        if (!signal.unit.isEmpty())
+            description += QStringLiteral(" [%1]").arg(signal.unit);
+        if (signal.isDomainSignal)
+            description += tr("（時間軸）");
+        auto* signalItem = new QTreeWidgetItem(parent, {signal.name, description});
+        signalItem->setData(0, KindRole, QStringLiteral("signal"));
+        signalItem->setData(0, GlobalIdRole, signal.globalId);
+        signalItem->setData(0, PropertiesRole,
+                            pairs({{tr("類型"), signal.isDomainSignal ? tr("時間軸訊號") : tr("訊號")},
+                                   {tr("名稱"), signal.name},
+                                   {tr("資料型別"), signal.sampleType},
+                                   {tr("單位"), signal.unit},
+                                   {tr("Global ID"), signal.globalId}}));
+    };
+
     int channelCount = 0;
+    qsizetype signalCount = 0;  // signals that belong to a device itself
     for (const auto& device : session_->devices())
     {
         auto* deviceItem = new QTreeWidgetItem(tree_, {device.name, device.connectionString});
@@ -232,6 +251,7 @@ void MainWindow::refreshTree()
                                    {tr("型號"), device.model},
                                    {tr("序號"), device.serialNumber},
                                    {tr("通道數"), QString::number(device.channels.size())},
+                                   {tr("裝置訊號數"), QString::number(device.signalList.size())},
                                    {tr("Global ID"), device.globalId}}));
 
         for (const auto& channel : device.channels)
@@ -249,27 +269,20 @@ void MainWindow::refreshTree()
 
             for (const auto& signal : channel.signalList)
             {
-                QString description = signal.sampleType;
-                if (!signal.unit.isEmpty())
-                    description += QStringLiteral(" [%1]").arg(signal.unit);
-                if (signal.isDomainSignal)
-                    description += tr("（時間軸）");
-                auto* signalItem = new QTreeWidgetItem(channelItem, {signal.name, description});
-                signalItem->setData(0, KindRole, QStringLiteral("signal"));
-                signalItem->setData(0, GlobalIdRole, signal.globalId);
-                signalItem->setData(0, PropertiesRole,
-                                    pairs({{tr("類型"), signal.isDomainSignal ? tr("時間軸訊號") : tr("訊號")},
-                                           {tr("名稱"), signal.name},
-                                           {tr("資料型別"), signal.sampleType},
-                                           {tr("單位"), signal.unit},
-                                           {tr("Global ID"), signal.globalId}}));
+                addSignalItem(channelItem, signal);
             }
         }
+        for (const auto& signal : device.signalList)
+            addSignalItem(deviceItem, signal);
+        signalCount += device.signalList.size();
         deviceItem->setExpanded(true);
     }
     if (tree_->topLevelItemCount() > 0)
         tree_->setCurrentItem(tree_->topLevelItem(0));
-    log(tr("裝置清單已更新：%1 個裝置、%2 個通道").arg(tree_->topLevelItemCount()).arg(channelCount));
+    log(tr("裝置清單已更新：%1 個裝置、%2 個通道、%3 個裝置訊號")
+            .arg(tree_->topLevelItemCount())
+            .arg(channelCount)
+            .arg(signalCount));
     updateStatus();
 }
 

@@ -1,10 +1,10 @@
 # DAQ Studio - a Catman-like measurement application built on openDAQ + Qt 6.
 set(DAQ_STUDIO_VERSION "0.1.0")
 
-find_package(Qt6 6.4 QUIET COMPONENTS Widgets)
+find_package(Qt6 6.4 QUIET COMPONENTS Widgets Network)
 if (NOT Qt6_FOUND)
     # Run again without QUIET so CMake prints why Qt could not be loaded.
-    find_package(Qt6 6.4 COMPONENTS Widgets)
+    find_package(Qt6 6.4 COMPONENTS Widgets Network)
 endif()
 if (NOT Qt6_FOUND)
     message(FATAL_ERROR
@@ -24,6 +24,8 @@ set(CMAKE_AUTOMOC ON)
 set(DAQ_STUDIO_CORE_SOURCES
     src/core/daq_session.h
     src/core/daq_session.cpp
+    src/core/diagnostics.h
+    src/core/diagnostics.cpp
 )
 
 set(DAQ_STUDIO_UI_SOURCES
@@ -37,7 +39,7 @@ set(DAQ_STUDIO_UI_SOURCES
 add_library(daq_studio_core STATIC ${DAQ_STUDIO_CORE_SOURCES})
 target_include_directories(daq_studio_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(daq_studio_core PUBLIC cxx_std_17)
-target_link_libraries(daq_studio_core PUBLIC daq::opendaq Qt6::Core)
+target_link_libraries(daq_studio_core PUBLIC daq::opendaq Qt6::Core Qt6::Network)
 # openDAQ headers use identifiers such as "signals"; disable Qt's lowercase
 # keyword macros and use Q_SIGNALS / Q_SLOTS / Q_EMIT instead.
 target_compile_definitions(daq_studio_core PUBLIC QT_NO_KEYWORDS)
