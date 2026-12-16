@@ -6,8 +6,8 @@ if (NOT Qt6_FOUND)
     message(FATAL_ERROR
         "DAQ Studio needs Qt 6 (Widgets), but CMake could not find it.\n"
         "Point CMake at your Qt install, e.g. on Windows:\n"
-        "    set CMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64\n"
-        "or pass -DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64 to cmake.\n"
+        "    set CMAKE_PREFIX_PATH=D:/Qt/6.8.3/msvc2022_64\n"
+        "or pass -DCMAKE_PREFIX_PATH=D:/Qt/6.8.3/msvc2022_64 to cmake.\n"
         "See docs/BUILD_zh-TW.md for step-by-step instructions.")
 endif()
 message(STATUS "DAQ Studio ${DAQ_STUDIO_VERSION}: using Qt ${Qt6_VERSION} from ${Qt6_DIR}")
