@@ -174,14 +174,15 @@ echo %CMAKE_PREFIX_PATH%
 
 ## 6. 下載（clone）原始碼
 
-建議把原始碼放在**很短的路徑**，例如 `C:\dev`，避免 Windows 路徑長度上限（260 字元）造成的錯誤。
+建議把原始碼放在**很短的路徑**，本教學使用 `D:\openDAQ`，避免 Windows 路徑長度上限（260 字元）造成的錯誤。
 
 ```bat
-mkdir C:\dev
-cd /d C:\dev
+cd /d D:\
 git clone https://github.com/PaGantw/openDAQ.git
 cd openDAQ
 ```
+
+（PowerShell 請把 `cd /d D:\` 改成 `cd D:\`。執行完會產生 `D:\openDAQ` 資料夾。）
 
 > 如果 DAQ Studio 的程式還在 Pull Request 分支、尚未合併到 `main`，請先切換到該分支，例如：
 >
@@ -191,7 +192,7 @@ cd openDAQ
 >
 > 合併到 `main` 之後就不需要這一步。
 
-**確認成功：** `C:\dev\openDAQ` 資料夾裡有 `CMakeLists.txt`、`CMakeDaqStudioPresets.json`、`apps\daq_studio` 等檔案。
+**確認成功：** `D:\openDAQ` 資料夾裡有 `CMakeLists.txt`、`CMakeDaqStudioPresets.json`、`apps\daq_studio` 等檔案。
 
 ---
 
@@ -203,7 +204,7 @@ cd openDAQ
 - 關閉單元測試與各語言綁定（Python / C# 等），大幅縮短編譯時間
 - 使用 Release 組態
 
-在 `C:\dev\openDAQ` 下執行：
+在 `D:\openDAQ` 下執行：
 
 ```bat
 cmake --preset "x64/msvc-22/daq-studio"
@@ -219,7 +220,7 @@ cmake --preset "x64/msvc-22/daq-studio"
 ...
 -- Configuring done
 -- Generating done
--- Build files have been written to: C:/dev/openDAQ/build/x64/msvc-22/daq-studio
+-- Build files have been written to: D:/openDAQ/build/x64/msvc-22/daq-studio
 ```
 
 ---
@@ -236,9 +237,9 @@ cmake --build --preset "x64/msvc-22/daq-studio" --parallel
 **確認成功：** 最後沒有 `error` 字樣，並且存在以下檔案：
 
 ```
-C:\dev\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\daq_studio.exe
-C:\dev\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\Qt6Widgets.dll
-C:\dev\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\ref_device_module-64-3.module.dll
+D:\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\daq_studio.exe
+D:\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\Qt6Widgets.dll
+D:\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\ref_device_module-64-3.module.dll
 ```
 
 （模組檔名中的 `-64-3` 代表 64 位元、openDAQ 主版本 3，版本不同時數字可能略有差異。）
@@ -250,7 +251,7 @@ C:\dev\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\ref_device_module-64-3.m
 ### 9-1. 命令列自我測試（不開視窗）
 
 ```bat
-cd /d C:\dev\openDAQ\build\x64\msvc-22\daq-studio\bin\Release
+cd /d D:\openDAQ\build\x64\msvc-22\daq-studio\bin\Release
 daq_studio.exe --self-test
 ```
 
@@ -259,7 +260,7 @@ daq_studio.exe --self-test
 ```
 DAQ Studio 0.1.0 self-test
 openDAQ SDK 3.41.0
-Module path: C:/dev/openDAQ/build/x64/msvc-22/daq-studio/bin/Release
+Module path: D:/openDAQ/build/x64/msvc-22/daq-studio/bin/Release
 Device: RefDev0 [daqref://device0]
   Channel: RefCh0
     Signal: AI0 (Float64, V)
@@ -295,19 +296,19 @@ SELF-TEST PASSED
 
 設定完成（第 7 步）後，會產生 Visual Studio 方案檔：
 
-1. 雙擊 `C:\dev\openDAQ\build\x64\msvc-22\daq-studio\openDAQ.sln`。
+1. 雙擊 `D:\openDAQ\build\x64\msvc-22\daq-studio\openDAQ.sln`。
 2. 上方組態選 **Release**、平台 **x64**。
 3. 在「方案總管」找到 `apps` → `daq_studio`，按右鍵 →「**設定為起始專案**」。
 4. 按 **F5** 即可編譯並以除錯模式執行。
 
-> 也可以用 VS 的「開啟資料夾」直接開 `C:\dev\openDAQ`，在上方的組態下拉選單選 `[MSVC 22] DAQ Studio - x64`。
+> 也可以用 VS 的「開啟資料夾」直接開 `D:\openDAQ`，在上方的組態下拉選單選 `[MSVC 22] DAQ Studio - x64`。
 
 ---
 
 ## 11. 之後如何更新程式碼並重新編譯
 
 ```bat
-cd /d C:\dev\openDAQ
+cd /d D:\openDAQ
 git pull
 cmake --build --preset "x64/msvc-22/daq-studio" --parallel
 ```
@@ -325,10 +326,10 @@ cmake --build --preset "x64/msvc-22/daq-studio" --parallel
 | `DAQ Studio needs Qt 6 (Widgets), but CMake could not find it.` | CMake 找不到 Qt | 確認第 5 步的 `CMAKE_PREFIX_PATH` 指向 `...\msvc2022_64`（不是 `D:\Qt` 或 `D:\Qt\6.12.1`）；重開視窗；然後**刪除** `build\x64\msvc-22\daq-studio` 資料夾再重跑第 7 步 |
 | `Could not find a configuration file for package "Qt6"` 且提到 `mingw` 或 `arm64` | 安裝 Qt 時沒勾 **MSVC 2022 64-bit** | 開「Qt Maintenance Tool」（`D:\Qt\MaintenanceTool.exe`）→ Add or remove components → 補勾 MSVC 2022 64-bit |
 | `Generator Visual Studio 17 2022 could not find any instance of Visual Studio` | 沒安裝 VS 2022 或沒勾「使用 C++ 的桌面開發」 | 開「Visual Studio Installer」→ 修改 → 勾選該工作負載 |
-| `No such preset in ...: "x64/msvc-22/daq-studio"` | 不在 `C:\dev\openDAQ` 執行，或還沒切到含 DAQ Studio 的分支 | `cd /d C:\dev\openDAQ`；執行第 6 步的 `git checkout` |
+| `No such preset in ...: "x64/msvc-22/daq-studio"` | 不在 `D:\openDAQ` 執行，或還沒切到含 DAQ Studio 的分支 | `cd /d D:\openDAQ`；執行第 6 步的 `git checkout` |
 | `CMake 3.24 or higher is required` | CMake 太舊（可能用到了舊版） | 安裝最新 CMake，並用 `where cmake` 確認第一個出現的是新安裝的那個 |
 | 下載第三方函式庫失敗（`Failed to clone` / `download ... failed`） | 網路、公司防火牆或 Proxy 阻擋 GitHub | 確認可開啟 github.com；公司網路需設定 `HTTPS_PROXY`；刪除 `build` 資料夾後重試 |
-| `fatal error C1083: Cannot open include file` 且路徑很長，或 `Filename too long` | 路徑超過 Windows 260 字元上限 | 把原始碼放在 `C:\dev\openDAQ` 這種短路徑；執行 `git config --global core.longpaths true`；必要時以系統管理員身分在 PowerShell 執行 `New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force` 後重開機 |
+| `fatal error C1083: Cannot open include file` 且路徑很長，或 `Filename too long` | 路徑超過 Windows 260 字元上限 | 把原始碼放在 `D:\openDAQ` 這種短路徑；執行 `git config --global core.longpaths true`；必要時以系統管理員身分在 PowerShell 執行 `New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force` 後重開機 |
 | `fatal error C1060: compiler is out of heap space` 或編譯中電腦極慢 | 平行編譯太多、記憶體不足 | 把 `--parallel` 改成 `--parallel 2` |
 | 執行 `daq_studio.exe` 時說找不到 `Qt6Core.dll` / `Qt6Widgets.dll` | windeployqt 沒執行成功 | 在命令列執行 `D:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe daq_studio.exe`（在 `bin\Release` 內） |
 | 執行時說找不到 `qwindows.dll` 或「This application failed to start because no Qt platform plugin could be initialized」 | 同上（缺 `platforms\qwindows.dll`） | 同上，執行 windeployqt |
