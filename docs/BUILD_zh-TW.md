@@ -329,6 +329,7 @@ cmake --build --preset "x64/msvc-22/daq-studio" --parallel
 | `No such preset in ...: "x64/msvc-22/daq-studio"` | 不在 `D:\openDAQ` 執行，或還沒切到含 DAQ Studio 的分支 | `cd /d D:\openDAQ`；執行第 6 步的 `git checkout` |
 | `CMake 3.24 or higher is required` | CMake 太舊（可能用到了舊版） | 安裝最新 CMake，並用 `where cmake` 確認第一個出現的是新安裝的那個 |
 | 下載第三方函式庫失敗（`Failed to clone` / `download ... failed`） | 網路、公司防火牆或 Proxy 阻擋 GitHub | 確認可開啟 github.com；公司網路需設定 `HTTPS_PROXY`；刪除 `build` 資料夾後重試 |
+| `Problem with archive_write_header(): Invalid empty pathname` / `Extract of ... boost-1.82.0.tar.xz failed` | 部分 CMake 3.31.x 內建的解壓功能無法處理 Boost 壓縮檔 | 改裝最新版 CMake 4.x，刪除 `build` 資料夾後重跑第 7 步；或用 Git 的 tar 手動解壓後指定來源：在 `D:\` 執行 `& (Join-Path (Split-Path (Split-Path (Get-Command git).Source)) "usr\bin\tar.exe") -xJf openDAQ/build/x64/msvc-22/daq-studio/__external/src/boost-1.82.0.tar.xz`，再執行 `cmake --preset "x64/msvc-22/daq-studio" -DFETCHCONTENT_SOURCE_DIR_BOOST=D:/boost-1.82.0` |
 | `fatal error C1083: Cannot open include file` 且路徑很長，或 `Filename too long` | 路徑超過 Windows 260 字元上限 | 把原始碼放在 `D:\openDAQ` 這種短路徑；執行 `git config --global core.longpaths true`；必要時以系統管理員身分在 PowerShell 執行 `New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force` 後重開機 |
 | `fatal error C1060: compiler is out of heap space` 或編譯中電腦極慢 | 平行編譯太多、記憶體不足 | 把 `--parallel` 改成 `--parallel 2` |
 | 執行 `daq_studio.exe` 時說找不到 `Qt6Core.dll` / `Qt6Widgets.dll` | windeployqt 沒執行成功 | 在命令列執行 `D:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe daq_studio.exe`（在 `bin\Release` 內） |
