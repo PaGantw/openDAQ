@@ -1,7 +1,11 @@
 #include "core/daq_session.h"
 
 #include <opendaq/version.h>
+#include <opendaq/instance_factory.h>
+#include <opendaq/logger_sink_factory.h>
+#include <opendaq/module_manager_ptr.h>
 
+#include <QSet>
 #include <QStringList>
 
 #include <stdexcept>
@@ -40,31 +44,187 @@ QString sampleTypeName(daq::SampleType type)
     }
 }
 
+bool isNumericSampleType(daq::SampleType type)
+{
+    switch (type)
+    {
+        case daq::SampleType::Float32:
+        case daq::SampleType::Float64:
+        case daq::SampleType::Int8:
+        case daq::SampleType::UInt8:
+        case daq::SampleType::Int16:
+        case daq::SampleType::UInt16:
+        case daq::SampleType::Int32:
+        case daq::SampleType::UInt32:
+        case daq::SampleType::Int64:
+        case daq::SampleType::UInt64:
+            return true;
+        default:
+            return false;
+    }
+}
+
+int DeviceSnapshot::signalCount() const
+{
+    int n = 0;
+    for (const auto& g : groups)
+        for (const auto& s : g.signalList)
+            if (!s.isDomainSignal)
+                ++n;
+    return n;
+}
+
 namespace
 {
+
+// Sample rate in Hz from the domain signal's linear rule and tick resolution; 0 if it cannot be determined.
+double domainSampleRate(const daq::SignalPtr& signal)
+{
+    try
+    {
+        const auto domain = signal.getDomainSignal();
+        if (!domain.assigned())
+            return 0.0;
+        const auto descriptor = domain.getDescriptor();
+        if (!descriptor.assigned())
+            return 0.0;
+        const auto rule = descriptor.getRule();
+        const auto res = descriptor.getTickResolution();
+        if (!rule.assigned() || !res.assigned() || rule.getType() != daq::DataRuleType::Linear)
+            return 0.0;
+        const auto params = rule.getParameters();
+        if (!params.assigned() || !params.hasKey("delta"))
+            return 0.0;
+        const double delta = static_cast<double>(params.get("delta"));
+        const double resolution = static_cast<double>(res.getNumerator()) / static_cast<double>(res.getDenominator());
+        const double period = delta * resolution;
+        return period > 0.0 ? 1.0 / period : 0.0;
+    }
+    catch (...)
+    {
+        return 0.0;
+    }
+}
 
 SignalSnapshot snapshotSignal(const daq::SignalPtr& signal)
 {
     SignalSnapshot s;
+    s.signal = signal;
     s.name = toQString(signal.getName());
     s.globalId = toQString(signal.getGlobalId());
 
     const auto descriptor = signal.getDescriptor();
     if (descriptor.assigned())
     {
-        s.sampleType = sampleTypeName(descriptor.getSampleType());
+        const auto type = descriptor.getSampleType();
+        s.sampleType = sampleTypeName(type);
+        s.isNumeric = isNumericSampleType(type);
         const auto unit = descriptor.getUnit();
         if (unit.assigned())
             s.unit = toQString(unit.getSymbol());
     }
+    s.sampleRate = domainSampleRate(signal);
     return s;
+}
+
+QString kindOf(const daq::ComponentPtr& component)
+{
+    if (component.supportsInterface<daq::IChannel>())
+        return QStringLiteral("channel");
+    if (component.supportsInterface<daq::IFunctionBlock>())
+        return QStringLiteral("functionblock");
+    return QStringLiteral("device");
+}
+
+QString propertyTypeName(daq::CoreType type)
+{
+    switch (type)
+    {
+        case daq::ctBool: return QStringLiteral("bool");
+        case daq::ctInt: return QStringLiteral("int");
+        case daq::ctFloat: return QStringLiteral("float");
+        case daq::ctString: return QStringLiteral("string");
+        default: return QStringLiteral("other");
+    }
+}
+
+QVariant toVariant(const daq::BaseObjectPtr& value, const QString& type)
+{
+    if (!value.assigned())
+        return {};
+    try
+    {
+        if (type == QLatin1String("bool"))
+            return static_cast<bool>(value);
+        if (type == QLatin1String("int"))
+            return static_cast<qlonglong>(static_cast<int64_t>(value));
+        if (type == QLatin1String("float"))
+            return static_cast<double>(value);
+        if (type == QLatin1String("string"))
+            return toQString(daq::StringPtr(value));
+        return toQString(daq::StringPtr::Borrow(value.toString()));
+    }
+    catch (...)
+    {
+        return {};
+    }
 }
 
 }  // namespace
 
-DaqSession::DaqSession(const QString& modulePath)
-    : instance_(daq::Instance(modulePath.toStdString()))
+namespace
 {
+daq::InstancePtr createInstance(const QString& modulePath, const QString& logFile)
+{
+    auto builder = daq::InstanceBuilder();
+    builder.setGlobalLogLevel(daq::LogLevel::Debug);
+    if (!modulePath.isEmpty())
+        builder.setModulePath(modulePath.toStdString());
+    if (!logFile.isEmpty())
+        builder.addLoggerSink(daq::BasicFileLoggerSink(logFile.toStdString()));
+    return builder.build();
+}
+}  // namespace
+
+DaqSession::DaqSession(const QString& modulePath, const QString& logFile)
+    : instance_(createInstance(modulePath, logFile))
+{
+}
+
+QStringList DaqSession::moduleDiagnostics() const
+{
+    QStringList lines;
+    try
+    {
+        auto manager = instance_.getModuleManager();
+        for (const auto& module : manager.getModules())
+        {
+            QString line = QStringLiteral("模組：") + toQString(module.getModuleInfo().getName());
+            QStringList types;
+            try
+            {
+                for (const auto& [id, type] : module.getAvailableDeviceTypes())
+                    types << toQString(type.getConnectionStringPrefix()) + QStringLiteral("://");
+            }
+            catch (...) {}
+            try
+            {
+                for (const auto& [id, type] : module.getAvailableStreamingTypes())
+                    types << toQString(type.getConnectionStringPrefix()) + QStringLiteral("://(串流)");
+            }
+            catch (...) {}
+            if (!types.isEmpty())
+                line += QStringLiteral("，連線前綴：") + types.join(QStringLiteral(" "));
+            lines << line;
+        }
+        if (lines.isEmpty())
+            lines << QStringLiteral("沒有載入任何模組！請確認模組路徑下有 *.module.dll");
+    }
+    catch (const std::exception& e)
+    {
+        lines << QStringLiteral("無法列出模組：") + QString::fromLocal8Bit(e.what());
+    }
+    return lines;
 }
 
 DaqSession::~DaqSession()
@@ -149,39 +309,141 @@ QVector<DeviceSnapshot> DaqSession::devices() const
             d.serialNumber = toQString(info.getSerialNumber());
         }
 
-        for (const auto& channel : device.getChannelsRecursive())
+        // Collect every signal of the device (also those of sub-devices and function blocks) and group them by
+        // the component that owns them, so devices that expose signals outside of "channels" are handled too.
+        const auto signals_ = device.getSignalsRecursive();
+        QSet<QString> domainIds;
+        for (const auto& signal : signals_)
         {
-            ChannelSnapshot c;
-            c.name = toQString(channel.getName());
-            c.globalId = toQString(channel.getGlobalId());
-            c.active = channel.getActive();
-
-            QStringList domainIds;
-            for (const auto& signal : channel.getSignals())
-            {
-                c.signalList.push_back(snapshotSignal(signal));
-                const auto domain = signal.getDomainSignal();
-                if (!domain.assigned())
-                    continue;
-                const auto domainId = toQString(domain.getGlobalId());
-                if (domainIds.contains(domainId))
-                    continue;
-                domainIds.push_back(domainId);
-                // Domain (time) signals are not always listed by the channel itself.
-                bool listed = false;
-                for (const auto& existing : c.signalList)
-                    listed = listed || existing.globalId == domainId;
-                if (!listed)
-                    c.signalList.push_back(snapshotSignal(domain));
-            }
-            for (auto& s : c.signalList)
-                s.isDomainSignal = domainIds.contains(s.globalId);
-
-            d.channels.push_back(c);
+            const auto domain = signal.getDomainSignal();
+            if (domain.assigned())
+                domainIds.insert(toQString(domain.getGlobalId()));
         }
+
+        QVector<GroupSnapshot> groups;
+        for (const auto& signal : signals_)
+        {
+            auto snapshot = snapshotSignal(signal);
+            if (domainIds.contains(snapshot.globalId))
+                continue;  // time axes are shown through their value signal
+
+            const auto parent = signal.getParent();
+            const QString parentId = parent.assigned() ? toQString(parent.getGlobalId()) : d.globalId;
+
+            int index = -1;
+            for (int i = 0; i < groups.size(); ++i)
+                if (groups[i].globalId == parentId)
+                    index = i;
+            if (index < 0)
+            {
+                GroupSnapshot g;
+                g.globalId = parentId;
+                g.name = parent.assigned() ? toQString(parent.getName()) : d.name;
+                g.kind = parent.assigned() ? kindOf(parent) : QStringLiteral("device");
+                g.active = parent.assigned() ? static_cast<bool>(parent.getActive()) : true;
+                groups.push_back(g);
+                index = groups.size() - 1;
+            }
+            groups[index].signalList.push_back(snapshot);
+        }
+        d.groups = groups;
         result.push_back(d);
     }
     return result;
+}
+
+QVector<PropertyInfo> DaqSession::properties(const QString& globalId) const
+{
+    QVector<PropertyInfo> result;
+    daq::ComponentPtr component;
+    try
+    {
+        component = instance_.findComponent(globalId.toStdString());
+    }
+    catch (...)
+    {
+        return result;
+    }
+    if (!component.assigned())
+        return result;
+
+    for (const auto& property : component.getVisibleProperties())
+    {
+        try
+        {
+            PropertyInfo p;
+            p.name = toQString(property.getName());
+            p.type = propertyTypeName(property.getValueType());
+            p.readOnly = property.getReadOnly();
+            if (property.getDescription().assigned())
+                p.description = toQString(property.getDescription());
+            if (property.getUnit().assigned())
+                p.unit = toQString(property.getUnit().getSymbol());
+            if (property.getMinValue().assigned())
+                p.minValue = static_cast<double>(property.getMinValue());
+            if (property.getMaxValue().assigned())
+                p.maxValue = static_cast<double>(property.getMaxValue());
+
+            const auto selection = property.getSelectionValues();
+            if (selection.assigned() && p.type != QLatin1String("other"))
+            {
+                // Selection properties: the value is an index into the list of choices.
+                p.type = QStringLiteral("enum");
+                if (selection.supportsInterface<daq::IList>())
+                {
+                    for (const auto& item : daq::ListPtr<daq::IBaseObject>(selection))
+                        p.choices << toQString(daq::StringPtr::Borrow(item.toString()));
+                }
+                else if (selection.supportsInterface<daq::IDict>())
+                {
+                    for (const auto& item : daq::DictPtr<daq::IBaseObject, daq::IBaseObject>(selection).getValueList())
+                        p.choices << toQString(daq::StringPtr::Borrow(item.toString()));
+                }
+                p.value = toVariant(component.getPropertyValue(property.getName()), QStringLiteral("int"));
+            }
+            else
+            {
+                p.value = toVariant(component.getPropertyValue(property.getName()), p.type);
+            }
+            result.push_back(p);
+        }
+        catch (...)
+        {
+            // skip properties that cannot be read
+        }
+    }
+    return result;
+}
+
+QString DaqSession::setProperty(const QString& globalId, const QString& name, const QVariant& value)
+{
+    try
+    {
+        const auto component = instance_.findComponent(globalId.toStdString());
+        if (!component.assigned())
+            return QStringLiteral("找不到元件：%1").arg(globalId);
+        const auto property = component.getProperty(name.toStdString());
+        daq::BaseObjectPtr object;
+        if (property.getSelectionValues().assigned())
+            object = daq::Integer(value.toLongLong());
+        else
+        {
+            switch (property.getValueType())
+            {
+                case daq::ctBool: object = daq::Boolean(value.toBool()); break;
+                case daq::ctInt: object = daq::Integer(value.toLongLong()); break;
+                case daq::ctFloat: object = daq::Floating(value.toDouble()); break;
+                case daq::ctString: object = daq::String(value.toString().toStdString()); break;
+                default: return QStringLiteral("不支援此屬性型別");
+            }
+        }
+        component.setPropertyValue(name.toStdString(), object);
+        return {};
+    }
+    catch (const std::exception& e)
+    {
+        return QString::fromLocal8Bit(e.what());
+    }
 }
 
 }  // namespace daq_studio

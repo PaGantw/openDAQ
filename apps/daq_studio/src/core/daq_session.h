@@ -21,6 +21,8 @@
 // command line mode and (later) unit tests.
 
 #include <QString>
+#include <QStringList>
+#include <QVariant>
 #include <QVector>
 
 #include <opendaq/opendaq.h>
@@ -43,13 +45,18 @@ struct SignalSnapshot
     QString globalId;
     QString unit;
     QString sampleType;
+    double sampleRate = 0.0;  // Hz, 0 = unknown
     bool isDomainSignal = false;
+    bool isNumeric = false;
+    daq::SignalPtr signal;
 };
 
-struct ChannelSnapshot
+// A component that owns signals: a channel, a function block or the device itself.
+struct GroupSnapshot
 {
     QString name;
     QString globalId;
+    QString kind;  // "channel", "functionblock" or "device"
     bool active = true;
     QVector<SignalSnapshot> signalList;
 };
@@ -62,7 +69,21 @@ struct DeviceSnapshot
     QString manufacturer;
     QString model;
     QString serialNumber;
-    QVector<ChannelSnapshot> channels;
+    QVector<GroupSnapshot> groups;
+
+    int signalCount() const;
+};
+
+struct PropertyInfo
+{
+    QString name;
+    QString description;
+    QString unit;
+    QString type;  // "bool", "int", "float", "string", "enum", "other"
+    QVariant value;
+    QVariant minValue, maxValue;
+    QStringList choices;  // for "enum"
+    bool readOnly = false;
 };
 
 class DaqSession
@@ -70,7 +91,9 @@ class DaqSession
 public:
     // modulePath: folder containing the *.module.dll / *.module.so files.
     // An empty path lets openDAQ use its default search location.
-    explicit DaqSession(const QString& modulePath = {});
+    explicit DaqSession(const QString& modulePath = {}, const QString& logFile = {});
+    // Loaded modules and the connection prefixes they accept (for the message log).
+    QStringList moduleDiagnostics() const;
     ~DaqSession();
 
     DaqSession(const DaqSession&) = delete;
@@ -83,13 +106,18 @@ public:
     QVector<AvailableDeviceInfo> availableDevices();
 
     // Connects to a device, e.g. "daqref://device0" (simulated) or
-    // "daq.nd://192.168.1.10" (openDAQ native protocol).
+    // "daq.lt://192.168.1.10/stream" (WebSocket streaming).
     // Throws std::runtime_error with a readable message on failure.
     void addDevice(const QString& connectionString);
     void removeDevice(const QString& globalId);
     void removeAllDevices();
 
     QVector<DeviceSnapshot> devices() const;
+
+    // Configurable properties of any component (device, channel, function block, signal) by global id.
+    QVector<PropertyInfo> properties(const QString& globalId) const;
+    // Returns an empty string on success, otherwise a readable error.
+    QString setProperty(const QString& globalId, const QString& name, const QVariant& value);
 
     daq::InstancePtr instance() const { return instance_; }
 
@@ -99,5 +127,6 @@ private:
 
 QString toQString(const daq::StringPtr& str);
 QString sampleTypeName(daq::SampleType type);
+bool isNumericSampleType(daq::SampleType type);
 
 }  // namespace daq_studio
