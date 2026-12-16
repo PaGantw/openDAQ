@@ -30,8 +30,16 @@ struct AcquisitionEngine::ReaderState
     ChannelPtr channel;
     daq::StreamReaderPtr reader;
     double resolution = 1.0;  // seconds per tick
-    bool haveStart = false;
-    int64_t startTick = 0;
+    // Channels of one device with the same tick resolution share their time origin, so they stay aligned.
+    struct TimeOrigin
+    {
+        bool valid = false;
+        int64_t tick = 0;
+    };
+    std::shared_ptr<TimeOrigin> origin;
+    bool haveLast = false;
+    int64_t lastTick = 0;    // after adding tickShift
+    int64_t tickShift = 0;   // keeps time non-decreasing when the device clock jumps back
     uint64_t counted = 0;
     double rate = 0.0;
 };
@@ -121,6 +129,13 @@ QString AcquisitionEngine::start(const std::vector<ChannelPtr>& deviceChannels)
                                 .setSkipEvents(true)
                                 .build();
             state->resolution = readResolution(channel->signal);
+            // "/openDAQDevice/Dev/<device>/..." identifies the device
+            const QString device = channel->id.section(QLatin1Char('/'), 0, 3);
+            for (const auto& other : readers)
+                if (other->resolution == state->resolution && other->channel->id.section(QLatin1Char('/'), 0, 3) == device)
+                    state->origin = other->origin;
+            if (!state->origin)
+                state->origin = std::make_shared<ReaderState::TimeOrigin>();
             channel->buffer->clear();
             readers.push_back(state);
         }
@@ -176,27 +191,51 @@ void AcquisitionEngine::run(std::vector<std::shared_ptr<ReaderState>> readers)
         {
             try
             {
-                daq::SizeT available = state->reader.getAvailableCount();
-                while (available > 0 && !stopRequested_)
+                // Do not check getAvailableCount() first: it stays 0 while a domain gap event is at the
+                // front of the queue, and only a read call removes that event.
+                while (!stopRequested_)
                 {
-                    daq::SizeT count = std::min<daq::SizeT>(available, kBlock);
-                    state->reader.readWithDomain(values.data(), ticks.data(), &count, 0);
-                    if (count == 0)
-                        break;
-                    gotData = true;
-                    if (!state->haveStart)
+                    daq::SizeT count = kBlock;
+                    const auto status = state->reader.readWithDomain(values.data(), ticks.data(), &count, 0);
+                    if (status.assigned() && !status.getValid())
                     {
-                        state->haveStart = true;
-                        state->startTick = ticks[0];
+                        // The signal descriptor changed in an incompatible way; continue with a new reader.
+                        state->reader = daq::StreamReaderFromExisting(state->reader, daq::SampleType::Float64, daq::SampleType::Int64);
+                        state->resolution = readResolution(state->channel->signal);
                     }
+                    if (count == 0)
+                    {
+                        if (status.assigned() && status.getReadStatus() == daq::ReadStatus::Event)
+                            continue;
+                        break;
+                    }
+                    gotData = true;
+                    auto& origin = *state->origin;
+                    if (!origin.valid)
+                    {
+                        origin.valid = true;
+                        origin.tick = ticks[0];
+                    }
+                    size_t kept = 0;
                     for (daq::SizeT i = 0; i < count; ++i)
                     {
-                        times[i] = static_cast<double>(ticks[i] - state->startTick) * state->resolution;
-                        values[i] = state->channel->apply(values[i]);
+                        int64_t tick = ticks[i] + state->tickShift;
+                        if (state->haveLast && tick < state->lastTick)
+                        {
+                            state->tickShift += state->lastTick - tick;
+                            tick = state->lastTick;
+                        }
+                        // Samples from before the common start of the device's channels are dropped.
+                        if (tick < origin.tick)
+                            continue;
+                        state->haveLast = true;
+                        state->lastTick = tick;
+                        times[kept] = static_cast<double>(tick - origin.tick) * state->resolution;
+                        values[kept] = state->channel->apply(values[i]);
+                        ++kept;
                     }
-                    publish(state->channel, times.data(), values.data(), count);
+                    publish(state->channel, times.data(), values.data(), kept);
                     state->counted += count;
-                    available = state->reader.getAvailableCount();
                 }
             }
             catch (const std::exception& e)

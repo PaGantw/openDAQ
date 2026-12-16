@@ -25,6 +25,8 @@
 #include <QVariant>
 #include <QVector>
 
+#include <vector>
+
 #include <opendaq/opendaq.h>
 
 namespace daq_studio
@@ -126,7 +128,19 @@ public:
     daq::InstancePtr instance() const { return instance_; }
 
 private:
+    // Keeps the signals of an LT streaming device subscribed while the device is connected.
+    void keepSubscribed(const daq::DevicePtr& device);
+    void releaseSubscriptions(const QString& deviceId);
+
     daq::InstancePtr instance_;
+
+    struct Subscription
+    {
+        QString deviceId;
+        daq::InputPortConfigPtr port;
+        daq::InputPortNotificationsPtr listener;  // ports hold their listener weakly
+    };
+    std::vector<Subscription> subscriptions_;
 };
 
 QString toQString(const daq::StringPtr& str);

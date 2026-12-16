@@ -218,6 +218,28 @@ void waitForSignals(const daq::DevicePtr& device)
     }
 }
 
+// Drops every packet; used by ports that only exist to keep a signal subscribed.
+class DiscardPackets : public daq::ImplementationOfWeak<daq::IInputPortNotifications>
+{
+public:
+    daq::ErrCode INTERFACE_FUNC acceptsSignal(daq::IInputPort*, daq::ISignal*, daq::Bool* accept) override
+    {
+        *accept = daq::True;
+        return OPENDAQ_SUCCESS;
+    }
+    daq::ErrCode INTERFACE_FUNC connected(daq::IInputPort*) override { return OPENDAQ_SUCCESS; }
+    daq::ErrCode INTERFACE_FUNC disconnected(daq::IInputPort*) override { return OPENDAQ_SUCCESS; }
+    daq::ErrCode INTERFACE_FUNC packetReceived(daq::IInputPort* port) override
+    {
+        return daq::daqTry([&]
+        {
+            const auto connection = daq::InputPortPtr::Borrow(port).getConnection();
+            if (connection.assigned())
+                connection.dequeueAll();
+        });
+    }
+};
+
 // openDAQ only reports "Failed to create device" when no module knows the prefix.
 bool isPrefixSupported(const daq::InstancePtr& instance, const QString& prefix)
 {
@@ -360,12 +382,58 @@ daq::DevicePtr DaqSession::addDevice(const QString& connectionString)
     {
         const auto device = instance_.addDevice(resolveConnectionString(connectionString).toStdString());
         if (isLtStreaming(connectionString))
+        {
             waitForSignals(device);
+            if (device.getSignals().getCount() == 0)
+            {
+                // The HBK BMX60 accepts a second connection but closes it without announcing signals.
+                instance_.removeDevice(device);
+                throw std::runtime_error("The device was reached but did not announce any signals. "
+                                         "It may already be streaming to another program or DAQ Studio window; close that one and try again.");
+            }
+            keepSubscribed(device);
+        }
         return device;
     }
     catch (const daq::DaqException& e)
     {
         throw std::runtime_error(e.what());
+    }
+}
+
+// The LT client library keeps counting samples across subscriptions, while devices such as the HBK BMX60
+// restart at index 0 with every subscription. Time stamps are therefore wrong, by a different amount for
+// each channel, after a signal was unsubscribed and subscribed again. Staying subscribed avoids that when
+// the acquisition is stopped and started.
+void DaqSession::keepSubscribed(const daq::DevicePtr& device)
+{
+    const auto deviceId = toQString(device.getGlobalId());
+    for (const auto& signal : device.getSignals())
+    {
+        if (!signal.getDomainSignal().assigned())
+            continue;
+        Subscription s;
+        s.deviceId = deviceId;
+        s.listener = daq::createWithImplementation<daq::IInputPortNotifications, DiscardPackets>();
+        s.port = daq::InputPort(instance_.getContext(), nullptr, "keep_subscribed");
+        s.port.setListener(s.listener);
+        s.port.setNotificationMethod(daq::PacketReadyNotification::SameThread);
+        s.port.connect(signal);
+        subscriptions_.push_back(std::move(s));
+    }
+}
+
+void DaqSession::releaseSubscriptions(const QString& deviceId)
+{
+    for (auto it = subscriptions_.begin(); it != subscriptions_.end();)
+    {
+        if (it->deviceId != deviceId)
+        {
+            ++it;
+            continue;
+        }
+        it->port.disconnect();
+        it = subscriptions_.erase(it);
     }
 }
 
@@ -375,6 +443,7 @@ void DaqSession::removeDevice(const QString& globalId)
     {
         if (toQString(device.getGlobalId()) == globalId)
         {
+            releaseSubscriptions(globalId);
             instance_.removeDevice(device);
             return;
         }
@@ -384,7 +453,10 @@ void DaqSession::removeDevice(const QString& globalId)
 void DaqSession::removeAllDevices()
 {
     for (const auto& device : instance_.getDevices())
+    {
+        releaseSubscriptions(toQString(device.getGlobalId()));
         instance_.removeDevice(device);
+    }
 }
 
 QVector<DeviceSnapshot> DaqSession::devices() const

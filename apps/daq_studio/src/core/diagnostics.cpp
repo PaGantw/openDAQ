@@ -20,8 +20,10 @@
 
 #include <QStringList>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <exception>
 #include <thread>
 #include <vector>
@@ -42,6 +44,13 @@ struct SignalProbe
     QString error;
     daq::StreamReaderPtr reader;
     std::size_t samples = 0;
+    std::size_t gaps = 0;           // steps between samples that differ from the normal step
+    std::int64_t step = 0;          // ticks between the first two samples
+    std::int64_t largestJump = 0;   // ticks
+    std::int64_t firstTick = 0;
+    std::int64_t lastTick = 0;
+    double min = 0.0;
+    double max = 0.0;
     double first = 0.0;
     double last = 0.0;
 };
@@ -108,7 +117,27 @@ std::size_t readSignals(QTextStream& out, const daq::DevicePtr& device)
                 if (count > 0)
                 {
                     if (probe.samples == 0)
-                        probe.first = values[0];
+                    {
+                        probe.first = probe.min = probe.max = values[0];
+                        probe.firstTick = domain[0];
+                        if (count > 1)
+                            probe.step = domain[1] - domain[0];
+                    }
+                    for (daq::SizeT i = 0; i < count; ++i)
+                    {
+                        probe.min = std::min(probe.min, values[i]);
+                        probe.max = std::max(probe.max, values[i]);
+                        if (i == 0 && probe.samples == 0)
+                            continue;
+                        const std::int64_t jump = domain[i] - (i == 0 ? probe.lastTick : domain[i - 1]);
+                        if (jump != probe.step)
+                        {
+                            ++probe.gaps;
+                            if (std::abs(jump) > std::abs(probe.largestJump))
+                                probe.largestJump = jump;
+                        }
+                    }
+                    probe.lastTick = domain[count - 1];
                     probe.last = values[count - 1];
                     probe.samples += count;
                 }
@@ -130,7 +159,10 @@ std::size_t readSignals(QTextStream& out, const daq::DevicePtr& device)
         if (probe.samples > 0)
         {
             ++withData;
-            out << ", first " << probe.first << ", last " << probe.last;
+            out << ", first " << probe.first << ", last " << probe.last << ", min " << probe.min << ", max " << probe.max << "\n"
+                << "    ticks " << static_cast<qlonglong>(probe.firstTick) << " to " << static_cast<qlonglong>(probe.lastTick) << ", step "
+                << static_cast<qlonglong>(probe.step) << ", gaps " << static_cast<qulonglong>(probe.gaps) << ", largest jump "
+                << static_cast<qlonglong>(probe.largestJump);
         }
         if (!probe.error.isEmpty())
             out << ", error: " << probe.error;
