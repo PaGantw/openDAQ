@@ -61,6 +61,8 @@ set(DAQ_STUDIO_UI_SOURCES
     src/ui/panels.h
     src/ui/panels.cpp
     src/ui/panel_factory.cpp
+    src/ui/panels_extra.h
+    src/ui/panels_extra.cpp
 )
 
 # Core logic (openDAQ wrapper, no widgets) - kept separate so later tests can link it.
@@ -115,6 +117,10 @@ enable_testing()
 add_executable(daq_studio_recording_test tests/recording_test.cpp)
 target_link_libraries(daq_studio_recording_test PRIVATE daq_studio_core)
 add_test(NAME daq_studio_recording_test COMMAND daq_studio_recording_test)
+set(DAQ_STUDIO_PANEL_SOURCES ${DAQ_STUDIO_UI_SOURCES})
+list(FILTER DAQ_STUDIO_PANEL_SOURCES EXCLUDE REGEX "main_window|add_device_dialog")
+add_executable(daq_studio_panels_shot tests/panels_shot.cpp ${DAQ_STUDIO_PANEL_SOURCES})
+target_link_libraries(daq_studio_panels_shot PRIVATE daq_studio_core Qt6::Widgets)
 add_executable(daq_studio_dsp_test tests/dsp_test.cpp)
 target_link_libraries(daq_studio_dsp_test PRIVATE daq_studio_core)
 add_test(NAME daq_studio_dsp_test COMMAND daq_studio_dsp_test)
