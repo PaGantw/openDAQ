@@ -56,7 +56,7 @@ endif()
 
 # Make sure the device / function-block modules are built together with the app,
 # so they are next to the executable at run time.
-foreach(module_target IN ITEMS ref_device_module ref_fb_module native_stream_cl_module)
+foreach(module_target IN ITEMS ref_device_module ref_fb_module native_stream_cl_module ws_stream_cl_module)
     if (TARGET daq::${module_target})
         add_dependencies(daq_studio daq::${module_target})
     elseif (TARGET ${module_target})
