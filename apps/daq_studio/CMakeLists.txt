@@ -1,0 +1,81 @@
+# DAQ Studio - a Catman-like measurement application built on openDAQ + Qt 6.
+set(DAQ_STUDIO_VERSION "0.1.0")
+
+find_package(Qt6 6.4 QUIET COMPONENTS Widgets)
+if (NOT Qt6_FOUND)
+    message(FATAL_ERROR
+        "DAQ Studio needs Qt 6 (Widgets), but CMake could not find it.\n"
+        "Point CMake at your Qt install, e.g. on Windows:\n"
+        "    set CMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64\n"
+        "or pass -DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64 to cmake.\n"
+        "See docs/BUILD_zh-TW.md for step-by-step instructions.")
+endif()
+message(STATUS "DAQ Studio ${DAQ_STUDIO_VERSION}: using Qt ${Qt6_VERSION} from ${Qt6_DIR}")
+
+set(CMAKE_AUTOMOC ON)
+
+set(DAQ_STUDIO_CORE_SOURCES
+    src/core/daq_session.h
+    src/core/daq_session.cpp
+)
+
+set(DAQ_STUDIO_UI_SOURCES
+    src/ui/main_window.h
+    src/ui/main_window.cpp
+    src/ui/add_device_dialog.h
+    src/ui/add_device_dialog.cpp
+)
+
+# Core logic (openDAQ wrapper, no widgets) - kept separate so later tests can link it.
+add_library(daq_studio_core STATIC ${DAQ_STUDIO_CORE_SOURCES})
+target_include_directories(daq_studio_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_features(daq_studio_core PUBLIC cxx_std_17)
+target_link_libraries(daq_studio_core PUBLIC daq::opendaq Qt6::Core)
+# openDAQ headers use identifiers such as "signals"; disable Qt's lowercase
+# keyword macros and use Q_SIGNALS / Q_SLOTS / Q_EMIT instead.
+target_compile_definitions(daq_studio_core PUBLIC QT_NO_KEYWORDS)
+
+add_executable(daq_studio WIN32
+    src/main.cpp
+    ${DAQ_STUDIO_UI_SOURCES}
+)
+target_link_libraries(daq_studio PRIVATE daq_studio_core Qt6::Widgets)
+target_compile_definitions(daq_studio PRIVATE DAQ_STUDIO_VERSION="${DAQ_STUDIO_VERSION}")
+
+if (MSVC)
+    # Source files contain Traditional Chinese UI strings stored as UTF-8.
+    target_compile_options(daq_studio_core PUBLIC /utf-8)
+endif()
+
+# Make sure the device / function-block modules are built together with the app,
+# so they are next to the executable at run time.
+foreach(module_target IN ITEMS ref_device_module ref_fb_module native_stream_cl_module)
+    if (TARGET daq::${module_target})
+        add_dependencies(daq_studio daq::${module_target})
+    elseif (TARGET ${module_target})
+        add_dependencies(daq_studio ${module_target})
+    endif()
+endforeach()
+
+# Windows: copy the Qt runtime DLLs next to daq_studio.exe after each build,
+# so the app can be started by double-clicking it.
+if (WIN32)
+    set(_qt_bin_dir "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
+    find_program(WINDEPLOYQT_EXECUTABLE windeployqt HINTS "${_qt_bin_dir}")
+    if (WINDEPLOYQT_EXECUTABLE)
+        add_custom_command(TARGET daq_studio POST_BUILD
+            COMMAND "${WINDEPLOYQT_EXECUTABLE}" --no-translations --no-compiler-runtime
+                    "$<TARGET_FILE:daq_studio>"
+            COMMENT "Copying Qt runtime next to daq_studio.exe (windeployqt)"
+            VERBATIM)
+    else()
+        message(WARNING "windeployqt not found - add ${_qt_bin_dir} to PATH before running daq_studio.exe")
+    endif()
+endif()
+
+# Smoke test: start an openDAQ instance, add a simulated device, list its channels.
+enable_testing()
+add_test(NAME daq_studio_self_test COMMAND daq_studio --self-test)
+set_tests_properties(daq_studio_self_test PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    TIMEOUT 120)

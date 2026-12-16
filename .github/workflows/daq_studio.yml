@@ -1,0 +1,71 @@
+name: DAQ Studio
+
+# Builds the DAQ Studio desktop app (apps/daq_studio) together with the openDAQ
+# SDK and runs its self-test with a simulated device.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/**"
+      - "CMakeDaqStudioPresets.json"
+      - "CMakePresets.json"
+      - "CMakeLists.txt"
+      - ".github/workflows/daq_studio.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/**"
+      - "CMakeDaqStudioPresets.json"
+      - ".github/workflows/daq_studio.yml"
+
+concurrency:
+  group: daq-studio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (GCC, Qt 6)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build mono-runtime qt6-base-dev libgl-dev libssl-dev
+
+      - name: Configure
+        run: cmake --preset "x64/gcc/daq-studio/release"
+
+      - name: Build
+        run: cmake --build --preset "x64/gcc/daq-studio/release" --parallel
+
+      - name: Self-test (simulated device)
+        run: ctest --test-dir build/x64/gcc/daq-studio/release/apps/daq_studio --output-on-failure
+
+  windows:
+    name: Windows (MSVC 2022, Qt 6)
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.*"
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Configure
+        run: cmake --preset "x64/msvc-22/daq-studio"
+        env:
+          CMAKE_PREFIX_PATH: ${{ env.QT_ROOT_DIR }}
+
+      - name: Build
+        run: cmake --build --preset "x64/msvc-22/daq-studio" --parallel
+
+      - name: Self-test (simulated device)
+        run: ctest --test-dir build/x64/msvc-22/daq-studio/apps/daq_studio -C Release --output-on-failure

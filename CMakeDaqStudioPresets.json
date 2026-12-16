@@ -1,0 +1,94 @@
+{
+    "version": 4,
+    "include": [
+        "CMakeBasePresets.json"
+    ],
+    "configurePresets": [
+        {
+            "name": "daq-studio",
+            "hidden": true,
+            "description": "DAQ Studio desktop app + the minimum openDAQ modules it needs",
+            "cacheVariables": {
+                "OPENDAQ_BUILD_DAQ_STUDIO": true,
+                "OPENDAQ_ENABLE_TESTS": false,
+                "DAQMODULES_REF_DEVICE_MODULE": true,
+                "DAQMODULES_REF_FB_MODULE": true,
+                "DAQMODULES_REF_FB_MODULE_ENABLE_RENDERER": false,
+                "DAQMODULES_OPENDAQ_CLIENT_MODULE": true,
+                "OPENDAQ_ENABLE_NATIVE_STREAMING": true,
+                "OPENDAQ_GENERATE_PYTHON_BINDINGS": false,
+                "OPENDAQ_GENERATE_CSHARP_BINDINGS": false,
+                "OPENDAQ_GENERATE_DELPHI_BINDINGS": false,
+                "OPENDAQ_GENERATE_C_BINDINGS": false
+            }
+        },
+        {
+            "name": "x64/msvc-22/daq-studio",
+            "displayName": "[MSVC 22] DAQ Studio - x64",
+            "inherits": [
+                "daq-studio",
+                "release",
+                "msvc-22",
+                "msvc-x64"
+            ]
+        },
+        {
+            "name": "x64/msvc-26/daq-studio",
+            "displayName": "[MSVC 26] DAQ Studio - x64",
+            "inherits": [
+                "daq-studio",
+                "release",
+                "msvc-26",
+                "msvc-x64"
+            ]
+        },
+        {
+            "name": "x64/gcc/daq-studio/release",
+            "displayName": "[GCC] DAQ Studio - Release",
+            "inherits": [
+                "daq-studio",
+                "release",
+                "gcc",
+                "ninja"
+            ]
+        },
+        {
+            "name": "x64/gcc/daq-studio/debug",
+            "displayName": "[GCC] DAQ Studio - Debug",
+            "inherits": [
+                "daq-studio",
+                "debug",
+                "gcc",
+                "ninja"
+            ]
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "x64/msvc-22/daq-studio",
+            "displayName": "Build DAQ Studio (MSVC 22, Release)",
+            "configurePreset": "x64/msvc-22/daq-studio",
+            "configuration": "Release",
+            "targets": [ "daq_studio" ]
+        },
+        {
+            "name": "x64/msvc-26/daq-studio",
+            "displayName": "Build DAQ Studio (MSVC 26, Release)",
+            "configurePreset": "x64/msvc-26/daq-studio",
+            "configuration": "Release",
+            "targets": [ "daq_studio" ]
+        },
+        {
+            "name": "x64/gcc/daq-studio/release",
+            "displayName": "Build DAQ Studio (GCC, Release)",
+            "configurePreset": "x64/gcc/daq-studio/release",
+            "targets": [ "daq_studio" ]
+        },
+        {
+            "name": "x64/gcc/daq-studio/debug",
+            "displayName": "Build DAQ Studio (GCC, Debug)",
+            "configurePreset": "x64/gcc/daq-studio/debug",
+            "targets": [ "daq_studio" ]
+        }
+    ]
+}
