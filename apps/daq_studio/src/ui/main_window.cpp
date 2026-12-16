@@ -2,7 +2,11 @@
 
 #include <QApplication>
 #include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDockWidget>
+#include <QFormLayout>
+#include <QLineEdit>
 #include <QTabBar>
 #include <QFileDialog>
 #include <QJsonArray>
@@ -40,7 +44,12 @@
 #include "ui/channel_table_widget.h"
 #include "ui/math_dialog.h"
 #include "ui/playback_page.h"
+#include "ui/yt_plot_widget.h"
 #include "ui/recording_panel.h"
+#include "ui/sequence_panel.h"
+#include "ui/user_dialogs.h"
+#include "core/report_writer.h"
+#include "core/user_store.h"
 #include "ui/dashboard_page.h"
 #include "ui/learn_controller.h"
 #include "ui/learn_panel.h"
@@ -527,6 +536,11 @@ void MainWindow::createDocks()
     alarmDock_ = addDock(tr("警報"), "alarmDock", alarmPanel_, Qt::BottomDockWidgetArea);
     tabifyDockWidget(channelDock_, recordDock_);
     tabifyDockWidget(recordDock_, alarmDock_);
+    sequencePanel_ = new SequencePanel(*registry_, this);
+    sequencePanel_->runner().setRecordHooks([this] { return recordingPanel_->startNow(); }, [this] { recordingPanel_->stopNow(); });
+    connect(sequencePanel_, &SequencePanel::message, this, &MainWindow::log);
+    sequenceDock_ = addDock(tr("測試程序"), "sequenceDock", sequencePanel_, Qt::BottomDockWidgetArea);
+    tabifyDockWidget(alarmDock_, sequenceDock_);
     channelDock_->raise();
 
     learnPanel_ = new LearnPanel(this);
@@ -553,18 +567,22 @@ void MainWindow::createDocks()
 void MainWindow::createActions()
 {
     auto* fileMenu = menuBar()->addMenu(tr("檔案(&F)"));
-    fileMenu->addAction(tr("開啟專案(&P)…"), this, &MainWindow::openProject);
+    openProjectAction_ = fileMenu->addAction(tr("開啟專案(&P)…"), this, &MainWindow::openProject);
     auto* saveProjectAction = fileMenu->addAction(tr("儲存專案(&S)…"), this, &MainWindow::saveProject);
     saveProjectAction->setShortcut(QKeySequence::Save);
     fileMenu->addSeparator();
     auto* openAction = fileMenu->addAction(tr("開啟錄製檔(&O)…"), this, &MainWindow::openRecording);
     openAction->setShortcut(QKeySequence::Open);
+    fileMenu->addAction(tr("產生 PDF 報表(&R)…"), this, &MainWindow::exportReport);
+    fileMenu->addSeparator();
+    usersAction_ = fileMenu->addAction(tr("使用者管理…"), this, &MainWindow::manageUsers);
+    switchUserAction_ = fileMenu->addAction(tr("切換使用者…"), this, &MainWindow::switchUser);
     fileMenu->addSeparator();
     auto* quitAction = fileMenu->addAction(tr("結束(&X)"), this, &QWidget::close);
     quitAction->setShortcut(QKeySequence::Quit);
 
     auto* analysisMenu = menuBar()->addMenu(tr("分析(&N)"));
-    analysisMenu->addAction(tr("新增數學通道(&M)…"), this, &MainWindow::addMathChannel);
+    mathAction_ = analysisMenu->addAction(tr("新增數學通道(&M)…"), this, &MainWindow::addMathChannel);
 
     auto* deviceMenu = menuBar()->addMenu(tr("裝置(&D)"));
     addAction_ = deviceMenu->addAction(tr("新增裝置(&A)…"), this, &MainWindow::addDevice);
@@ -575,7 +593,7 @@ void MainWindow::createActions()
     deviceMenu->addSeparator();
     removeAction_ = deviceMenu->addAction(tr("移除選取的裝置(&R)"), this, &MainWindow::removeSelectedDevice);
     removeAction_->setIconText(tr("移除"));
-    deviceMenu->addAction(tr("移除全部裝置"), this, &MainWindow::removeAllDevices);
+    removeAllAction_ = deviceMenu->addAction(tr("移除全部裝置"), this, &MainWindow::removeAllDevices);
     deviceMenu->addSeparator();
     refreshAction_ = deviceMenu->addAction(tr("重新整理(&F)"), this, &MainWindow::refreshTree);
     refreshAction_->setIconText(tr("重新整理"));
@@ -669,6 +687,8 @@ void MainWindow::createStatusBar()
     auto* version = new QLabel(tr("openDAQ %1").arg(DaqSession::sdkVersion()), this);
     version->setProperty("muted", true);
     version->setContentsMargins(8, 3, 8, 3);
+    userLabel_ = new QLabel(this);
+    statusBar()->addPermanentWidget(userLabel_);
     statusBar()->addPermanentWidget(version);
     statusBar()->setSizeGripEnabled(false);
 }
@@ -1151,6 +1171,121 @@ void MainWindow::updateStatus()
     gapLabel_->setVisible(running || gaps > 0);
     gapLabel_->setText(gaps > 0 ? dot(colors.warning, tr("資料缺漏 %1 次，共 %2 筆").arg(gaps).arg(lost))
                                 : dot(colors.good, tr("資料沒有缺漏")));
+}
+
+}  // namespace daq_studio
+
+namespace daq_studio
+{
+
+bool MainWindow::allowed(Permission permission) const
+{
+    // Nobody to log in (no users defined) or no store at all: everything is allowed.
+    if (!userStore_ || !userStore_->hasUsers() || !user_)
+        return true;
+    return roleAllows(user_->role, permission);
+}
+
+void MainWindow::setCurrentUser(const std::optional<UserInfo>& user)
+{
+    user_ = user;
+    const bool devices = allowed(Permission::ManageDevices);
+    for (auto* a : {addAction_, simulateAction_, removeAction_, removeAllAction_})
+        if (a)
+            a->setEnabled(devices);
+    if (openProjectAction_)
+        openProjectAction_->setEnabled(allowed(Permission::ProjectFiles));
+    if (mathAction_)
+        mathAction_->setEnabled(allowed(Permission::EditMath));
+    if (usersAction_)
+        usersAction_->setEnabled(allowed(Permission::ManageUsers));
+    if (switchUserAction_)
+        switchUserAction_->setEnabled(userStore_ && userStore_->hasUsers());
+    if (channelTable_)
+        channelTable_->setEnabled(allowed(Permission::EditChannels));
+    if (propertyDock_)
+        propertyDock_->setEnabled(allowed(Permission::EditChannels));
+    if (recordingPanel_)
+        recordingPanel_->setEnabled(allowed(Permission::Record));
+    if (sequencePanel_)
+        sequencePanel_->setEnabled(allowed(Permission::RunSequence));
+    if (userLabel_)
+        userLabel_->setText(user_ && userStore_ && userStore_->hasUsers() ? tr("使用者：%1（%2）").arg(user_->name, roleName(user_->role)) : QString());
+}
+
+void MainWindow::manageUsers()
+{
+    if (!userStore_ || !allowed(Permission::ManageUsers))
+        return;
+    UserManagerDialog dlg(*userStore_, user_ ? user_->name : QString(), this);
+    dlg.exec();
+    setCurrentUser(user_);
+}
+
+void MainWindow::switchUser()
+{
+    if (!userStore_ || !userStore_->hasUsers())
+        return;
+    if (const auto u = runLoginDialog(*userStore_, this))
+        setCurrentUser(u);
+}
+
+void MainWindow::exportReport()
+{
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("產生 PDF 報表"));
+    auto* form = new QFormLayout(&dlg);
+    auto* title = new QLineEdit(tr("量測報表"), &dlg);
+    auto* operatorName = new QLineEdit(user_ ? user_->name : QString(), &dlg);
+    auto* notes = new QPlainTextEdit(&dlg);
+    notes->setFixedHeight(90);
+    form->addRow(tr("標題"), title);
+    form->addRow(tr("操作人員"), operatorName);
+    form->addRow(tr("備註"), notes);
+    form->addRow(new QLabel(tr("報表內容：目前分頁的畫面與統計、警報紀錄、最近一次測試程序結果。"), &dlg));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    const QString path = QFileDialog::getSaveFileName(this, tr("儲存報表"), QStringLiteral("report.pdf"), tr("PDF (*.pdf)"));
+    if (path.isEmpty())
+        return;
+
+    ReportData data;
+    data.title = title->text();
+    data.operatorName = operatorName->text();
+    data.notes = notes->toPlainText();
+    QWidget* current = tabs_->currentWidget();
+    if (auto* playback = qobject_cast<PlaybackPage*>(current))
+    {
+        data.sourceFile = playback->path();
+        data.plot = playback->plot()->grab().toImage();
+        data.statHeader = {tr("通道"), tr("單位"), tr("最小"), tr("最大"), tr("平均"), tr("RMS"), tr("峰對峰"), tr("點數")};
+        for (const auto& r : playback->rows())
+            data.statRows.push_back({r.name, r.unit, QString::number(r.min, 'g', 6), QString::number(r.max, 'g', 6), QString::number(r.mean, 'g', 6),
+                                     QString::number(r.rms, 'g', 6), QString::number(r.pp, 'g', 6), QString::number(r.count)});
+    }
+    else if (current)
+    {
+        data.plot = current->grab().toImage();
+    }
+    for (const auto& e : alarms_->events())
+        data.alarmLines << QStringLiteral("%1  %2  %3 %4 %5 (%6 %7)")
+                               .arg(e.time.toString(QStringLiteral("HH:mm:ss")), e.channel, e.cleared ? tr("恢復正常") : (e.high ? tr("超過上限") : tr("低於下限")),
+                                    QString::number(e.value, 'g', 6), e.unit, tr("限值"), QString::number(e.limit, 'g', 6));
+    if (!sequencePanel_->runner().results().empty())
+    {
+        data.hasSequence = true;
+        data.sequencePassed = sequencePanel_->runner().allPassed();
+        data.sequenceLines = sequencePanel_->resultLines();
+    }
+    const QString error = writeReportPdf(path, data);
+    if (!error.isEmpty())
+        QMessageBox::warning(this, tr("無法產生報表"), error);
+    else
+        log(tr("已產生報表：%1").arg(path));
 }
 
 }  // namespace daq_studio

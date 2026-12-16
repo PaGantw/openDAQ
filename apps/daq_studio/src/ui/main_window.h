@@ -20,7 +20,9 @@
 #include <QMainWindow>
 
 #include <memory>
+#include <optional>
 
+#include "core/user_store.h"
 #include "learn/learn_library.h"
 
 class QAction;
@@ -49,6 +51,7 @@ class LearnPanel;
 class MathEngine;
 class Recorder;
 class RecordingPanel;
+class SequencePanel;
 class PropertyPanel;
 
 // Main window: devices and their properties (left), plots and values (center), channel table and log (bottom)
@@ -72,6 +75,10 @@ public:
     QString saveProjectFile(const QString& path);
     QString loadProjectFile(const QString& path);
     void addDashboardTab();
+    // Login: with a user store that has users, permissions of the role apply. Without users everything is allowed.
+    void setUserStore(UserStore* store) { userStore_ = store; }
+    void setCurrentUser(const std::optional<UserInfo>& user);
+    bool allowed(Permission permission) const;
     void explain(const QString& topic, const LearnValues& values = {});
 
     LearnController* learnController() const { return learnController_; }
@@ -98,6 +105,9 @@ private Q_SLOTS:
     void openRecording();
     void saveProject();
     void openProject();
+    void exportReport();
+    void manageUsers();
+    void switchUser();
 
 private:
     void createActions();
@@ -126,6 +136,16 @@ private:
     QDockWidget* alarmDock_ = nullptr;
     QLabel* alarmLabel_ = nullptr;
     RecordingPanel* recordingPanel_ = nullptr;
+    SequencePanel* sequencePanel_ = nullptr;
+    QDockWidget* sequenceDock_ = nullptr;
+    UserStore* userStore_ = nullptr;
+    std::optional<UserInfo> user_;
+    QLabel* userLabel_ = nullptr;
+    QAction* openProjectAction_ = nullptr;
+    QAction* mathAction_ = nullptr;
+    QAction* usersAction_ = nullptr;
+    QAction* switchUserAction_ = nullptr;
+    QAction* removeAllAction_ = nullptr;
     QDockWidget* recordDock_ = nullptr;
 
     LearnController* learnController_ = nullptr;

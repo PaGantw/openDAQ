@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <QString>
 #include <QWidget>
 
 #include <functional>
@@ -46,6 +47,10 @@ public:
 
     // Called to start acquisition when the user starts a recording while nothing is running.
     void setStartAcquisition(std::function<void()> callback) { startAcquisition_ = std::move(callback); }
+
+    // For automated test sequences: same as pressing the button. Returns an error text, empty on success.
+    QString startNow();
+    void stopNow();
 
 Q_SIGNALS:
     void message(const QString& text);

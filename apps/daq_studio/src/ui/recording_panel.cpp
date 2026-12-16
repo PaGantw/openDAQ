@@ -215,6 +215,19 @@ void RecordingPanel::toggle()
     Q_EMIT message(s.triggered ? tr("等待觸發…") : tr("開始錄製到 %1").arg(s.folder));
 }
 
+QString RecordingPanel::startNow()
+{
+    if (recorder_.state() == Recorder::State::Idle)
+        toggle();
+    return recorder_.state() == Recorder::State::Idle ? tr("無法開始錄製（請確認已連線並開始擷取）") : QString();
+}
+
+void RecordingPanel::stopNow()
+{
+    if (recorder_.state() != Recorder::State::Idle)
+        toggle();
+}
+
 void RecordingPanel::update()
 {
     const auto state = recorder_.state();

@@ -42,6 +42,12 @@ set(DAQ_STUDIO_CORE_SOURCES
     src/core/file_reader.cpp
     src/core/alarm_monitor.h
     src/core/alarm_monitor.cpp
+    src/core/test_sequence.h
+    src/core/test_sequence.cpp
+    src/core/report_writer.h
+    src/core/report_writer.cpp
+    src/core/user_store.h
+    src/core/user_store.cpp
     src/core/dsp.h
     src/core/dsp.cpp
     src/core/math_engine.h
@@ -80,6 +86,10 @@ set(DAQ_STUDIO_UI_SOURCES
     src/ui/panel_factory.cpp
     src/ui/alarm_panel.h
     src/ui/alarm_panel.cpp
+    src/ui/sequence_panel.h
+    src/ui/sequence_panel.cpp
+    src/ui/user_dialogs.h
+    src/ui/user_dialogs.cpp
     src/ui/playback_page.h
     src/ui/playback_page.cpp
     src/ui/math_dialog.h
@@ -205,8 +215,11 @@ add_test(NAME daq_studio_playback_test COMMAND daq_studio_playback_test)
 add_executable(daq_studio_dsp_test tests/dsp_test.cpp)
 target_link_libraries(daq_studio_dsp_test PRIVATE daq_studio_core)
 add_test(NAME daq_studio_dsp_test COMMAND daq_studio_dsp_test)
+add_executable(daq_studio_sequence_test tests/sequence_test.cpp)
+target_link_libraries(daq_studio_sequence_test PRIVATE daq_studio_core)
+add_test(NAME daq_studio_sequence_test COMMAND daq_studio_sequence_test)
 # the build presets only build the "daq_studio" target: build the tests with it so ctest can run them
-add_dependencies(daq_studio daq_studio_recording_test daq_studio_dsp_test daq_studio_playback_test)
+add_dependencies(daq_studio daq_studio_recording_test daq_studio_dsp_test daq_studio_playback_test daq_studio_sequence_test)
 
 # Smoke test: start an openDAQ instance, add a simulated device, list its channels.
 add_test(NAME daq_studio_self_test COMMAND daq_studio --self-test)
@@ -226,7 +239,7 @@ add_test(NAME daq_studio_tests COMMAND daq_studio_tests)
 set_tests_properties(daq_studio_tests PROPERTIES TIMEOUT 300)
 if (NOT WIN32)
     # windeployqt does not copy the offscreen plugin, so Windows uses the normal one.
-    set_tests_properties(daq_studio_self_test daq_studio_tests daq_studio_recording_test daq_studio_dsp_test daq_studio_playback_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    set_tests_properties(daq_studio_self_test daq_studio_tests daq_studio_recording_test daq_studio_dsp_test daq_studio_playback_test daq_studio_sequence_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 # Every example must run with its default values.
