@@ -134,6 +134,9 @@ option(DAQMODULES_BASIC_CSV_RECORDER_MODULE "Building of basic CSV recorder modu
 option(DAQMODULES_PARQUET_RECORDER_MODULE "Building of Parquet recorder module" OFF)
 option(DAQMODULES_LICENSING_MODULE "Enable licensing" OFF)
 
+# Desktop applications built on top of the SDK (see apps/)
+option(OPENDAQ_BUILD_DAQ_STUDIO "Build the DAQ Studio desktop application (requires Qt 6)" OFF)
+
 if (APPLE)
     enable_language(OBJC OBJCXX)
 endif()
@@ -410,6 +413,10 @@ add_subdirectory(examples)
 add_subdirectory(bindings)
 add_subdirectory(docs)
 add_subdirectory(simulator)
+
+if (OPENDAQ_BUILD_DAQ_STUDIO)
+    add_subdirectory(apps)
+endif()
 
 if (OPENDAQ_ENABLE_TESTS)
     add_subdirectory(tests)
