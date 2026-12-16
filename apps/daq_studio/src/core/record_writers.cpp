@@ -15,6 +15,16 @@ namespace daq_studio
 namespace
 {
 
+// Opens a file for binary writing; on Windows the path is passed as UTF-16 so folder names with Chinese characters work.
+void openBinary(std::ofstream& file, const QString& path)
+{
+#ifdef _WIN32
+    file.open(path.toStdWString(), std::ios::binary);
+#else
+    file.open(path.toStdString(), std::ios::binary);
+#endif
+}
+
 void appendNumber(std::string& out, double v)
 {
     char buf[40];
@@ -123,7 +133,7 @@ QString CsvWriter::open(const QString& path, const std::vector<RecordChannelInfo
         auto& g = *groups_[gi];
         QString file = path;
         file += groups_.size() > 1 ? QStringLiteral("_%1.csv").arg(gi + 1) : QStringLiteral(".csv");
-        g.file.open(file.toStdString(), std::ios::binary);
+        openBinary(g.file, file);
         if (!g.file)
         {
             close();
@@ -212,7 +222,7 @@ QString TdmsWriter::open(const QString& path, const std::vector<RecordChannelInf
     startTime_ = startUnixTime;
 
     const QString file = path + QStringLiteral(".tdms");
-    file_.open(file.toStdString(), std::ios::binary);
+    openBinary(file_, file);
     if (!file_)
         return QStringLiteral("無法建立檔案：%1").arg(file);
     files_ << file;
