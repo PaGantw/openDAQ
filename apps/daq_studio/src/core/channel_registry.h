@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QVector>
 
@@ -50,17 +52,29 @@ public:
     void setEnabled(const ChannelPtr& channel, bool enabled);
     void notifyChanged() { Q_EMIT channelsChanged(); }
 
-    // Project persistence of user settings
+    // User settings (name, unit, scaling, color, limits) as JSON. loadSettings() also remembers the settings of
+    // channels that are not connected, so they are applied when the device is added later. The tare value is not
+    // stored because it only makes sense for the running measurement.
     QByteArray saveSettings() const;
     void loadSettings(const QByteArray& json);
 
+    // Settings changed by the user in the table
+    void rename(const ChannelPtr& channel, const QString& name);
+    void setUnit(const ChannelPtr& channel, const QString& unit);
+    void setColor(const ChannelPtr& channel, const QColor& color);
+    void notifySettingsChanged() { Q_EMIT settingsChanged(); }
+
 Q_SIGNALS:
     void channelsChanged();
+    void settingsChanged();  // name, unit, scaling, color or limits
 
 private:
     QColor nextColor();
+    static QJsonObject toJson(const Channel& channel);
+    static void applyJson(Channel& channel, const QJsonObject& json);
 
     std::vector<ChannelPtr> channels_;
+    QHash<QString, QJsonObject> stored_;  // by storageKey
     int colorIndex_ = 0;
     int mathCounter_ = 0;
 };

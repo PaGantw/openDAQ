@@ -18,7 +18,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace daq_studio
@@ -35,6 +37,10 @@ public:
     void clear();
 
     void append(const double* t, const double* v, size_t n);
+
+    // Remembers that samples are missing between the times t0 and t1 (shown as a break in the plot).
+    void addGap(double t0, double t1);
+    std::vector<std::pair<double, double>> gaps(double tFrom, double tTo) const;
 
     size_t size() const;
     uint64_t totalCount() const;  // samples appended since the last clear()
@@ -63,6 +69,7 @@ private:
 
     mutable std::mutex mutex_;
     std::vector<double> t_, v_;
+    std::deque<std::pair<double, double>> gaps_;
     size_t cap_ = 0;
     size_t head_ = 0;  // physical index of the oldest sample
     size_t size_ = 0;

@@ -5,8 +5,11 @@
 #include <QPainterPath>
 #include <QWheelEvent>
 
+#include "ui/theme.h"
+
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 namespace daq_studio
@@ -15,7 +18,7 @@ namespace daq_studio
 namespace
 {
 
-constexpr double kLeft = 78, kRight = 12, kTop = 8, kBottom = 24;
+constexpr double kLeft = 64, kRight = 10, kTop = 6, kBottom = 24, kLaneGap = 7;
 
 // Rounds a range outward to "nice" tick values and returns the tick step.
 double niceStep(double range, int targetTicks)
@@ -50,12 +53,14 @@ YtPlotWidget::YtPlotWidget(QWidget* parent)
 {
     setMinimumSize(240, 140);
     setMouseTracking(false);
-    setBackgroundRole(QPalette::Base);
-    setAutoFillBackground(true);
+    setAccessibleName(tr("波形圖"));
+    connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
 }
 
 void YtPlotWidget::setChannels(const std::vector<ChannelPtr>& channels)
 {
+    if (channels == channels_)
+        return;
     channels_ = channels;
     ranges_.assign(channels_.size(), LaneRange{});
     update();
@@ -128,6 +133,24 @@ void YtPlotWidget::clearCursors()
     Q_EMIT cursorsChanged();
 }
 
+ChannelPtr YtPlotWidget::channelAt(const QPointF& pos) const
+{
+    const QRectF area = plotRect();
+    if (layout_ != Layout::Lanes || channels_.empty() || !area.contains(pos))
+        return nullptr;
+    const double pitch = (area.height() + kLaneGap) / static_cast<double>(channels_.size());
+    const auto lane = static_cast<size_t>((pos.y() - area.top()) / pitch);
+    return channels_[std::min(lane, channels_.size() - 1)];
+}
+
+void YtPlotWidget::placeCursor(bool second, double x)
+{
+    (second ? cursorB_ : cursorA_) = xToTime(x);
+    (second ? hasB_ : hasA_) = true;
+    update();
+    Q_EMIT cursorsChanged();
+}
+
 double YtPlotWidget::newestTime() const
 {
     double newest = 0;
@@ -144,7 +167,7 @@ void YtPlotWidget::currentView(double& t0, double& t1) const
 {
     if (live_)
     {
-        t1 = newestTime();
+        t1 = std::max(newestTime(), window_);  // fill the plot from the left until it is full
         t0 = t1 - window_;
     }
     else
@@ -177,46 +200,49 @@ double YtPlotWidget::timeToX(double t) const
 
 void YtPlotWidget::paintEvent(QPaintEvent*)
 {
+    const auto& colors = Theme::colors();
     QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing, false);
-    const QColor bg = palette().color(QPalette::Base);
-    const QColor fg = palette().color(QPalette::Text);
-    const QColor grid = fg.lightness() > 128 ? QColor(70, 70, 70) : QColor(220, 220, 220);
-    p.fillRect(rect(), bg);
+    p.fillRect(rect(), colors.surface);
 
     const QRectF area = plotRect();
     if (area.width() < 20 || area.height() < 20)
         return;
 
-    double t0, t1;
-    currentView(t0, t1);
     const int n = static_cast<int>(channels_.size());
-    if (ranges_.size() != channels_.size())
-        ranges_.assign(channels_.size(), LaneRange{});
-
-    // Time axis grid
-    const double tStep = niceStep(t1 - t0, std::max(2, static_cast<int>(area.width() / 90)));
-    p.setFont(QFont(font().family(), 8));
-    for (double t = std::ceil(t0 / tStep) * tStep; t <= t1; t += tStep)
-    {
-        const double x = timeToX(t);
-        p.setPen(grid);
-        p.drawLine(QPointF(x, area.top()), QPointF(x, area.bottom()));
-        p.setPen(fg);
-        p.drawText(QRectF(x - 40, area.bottom() + 3, 80, 16), Qt::AlignCenter, QString::number(t, 'g', 6) + QStringLiteral(" s"));
-    }
-    p.setPen(fg);
-    p.drawRect(area);
-
     if (n == 0)
     {
-        p.drawText(area, Qt::AlignCenter, tr("沒有要顯示的通道"));
+        p.setPen(colors.textMuted);
+        p.drawText(rect(), Qt::AlignCenter, tr("還沒有波形可以顯示\n\n加入裝置後按「開始擷取」，或在通道表勾選要顯示的通道"));
         return;
     }
 
-    // Shared range for overlay mode
-    double overlayLo = std::numeric_limits<double>::infinity(), overlayHi = -overlayLo;
+    double t0, t1;
+    currentView(t0, t1);
+    if (ranges_.size() != channels_.size())
+        ranges_.assign(channels_.size(), LaneRange{});
 
+    const bool lanes = layout_ == Layout::Lanes;
+    const double laneHeight = lanes ? (area.height() - (n - 1) * kLaneGap) / n : area.height();
+    const auto laneRect = [&](int i)
+    { return lanes ? QRectF(area.left(), area.top() + i * (laneHeight + kLaneGap), area.width(), laneHeight) : area; };
+
+    // Time axis
+    QFont small = font();
+    small.setPointSize(8);
+    p.setFont(small);
+    const double tStep = niceStep(t1 - t0, std::max(2, static_cast<int>(area.width() / 90)));
+    for (auto k = static_cast<int64_t>(std::ceil(t0 / tStep)); k * tStep <= t1; ++k)
+    {
+        const double x = timeToX(k * tStep);
+        p.setPen(colors.grid);
+        for (int i = 0; i < (lanes ? n : 1); ++i)
+            p.drawLine(QPointF(x, laneRect(i).top()), QPointF(x, laneRect(i).bottom()));
+        p.setPen(colors.textMuted);
+        p.drawText(QRectF(x - 40, area.bottom() + 4, 80, 16), Qt::AlignCenter, QString::number(k * tStep, 'g', 6) + QStringLiteral(" s"));
+    }
+
+    // [learn:draw-signal]
+    // One entry per channel: either all samples (few) or the minimum and maximum of every pixel column (many).
     struct Prepared
     {
         std::vector<double> minV, maxV;
@@ -226,81 +252,66 @@ void YtPlotWidget::paintEvent(QPaintEvent*)
     };
     std::vector<Prepared> prepared(n);
     const int bins = std::max(1, static_cast<int>(area.width()));
+    const double inf = std::numeric_limits<double>::infinity();
+    double overlayLo = inf, overlayHi = -inf;
 
     for (int i = 0; i < n; ++i)
     {
         auto& pr = prepared[i];
-        const auto& buf = channels_[i]->buffer;
-        std::vector<double> tt, vv;
-        buf->copyRange(t0, t1, tt, vv, static_cast<size_t>(bins) * 3);
-        if (tt.empty())
+        const auto& buffer = channels_[i]->buffer;
+        buffer->copyRange(t0, t1, pr.t, pr.v, static_cast<size_t>(bins) * 3);
+        if (pr.t.empty())
             continue;
         pr.hasData = true;
-        if (tt.size() < static_cast<size_t>(bins) * 2)
-        {
-            pr.polyline = true;
-            pr.t = std::move(tt);
-            pr.v = std::move(vv);
-        }
-        else
-        {
-            buf->envelope(t0, t1, bins, pr.minV, pr.maxV);
-        }
-        double lo = std::numeric_limits<double>::infinity(), hi = -lo;
+        pr.polyline = pr.t.size() < static_cast<size_t>(bins) * 2;
+
+        double lo = inf, hi = -inf;
         if (pr.polyline)
         {
-            for (double x : pr.v)
-            {
-                lo = std::min(lo, x);
-                hi = std::max(hi, x);
-            }
+            const auto minMax = std::minmax_element(pr.v.begin(), pr.v.end());
+            lo = *minMax.first;
+            hi = *minMax.second;
         }
         else
         {
+            buffer->envelope(t0, t1, bins, pr.minV, pr.maxV);
             for (int b = 0; b < bins; ++b)
             {
-                if (pr.minV[b] <= pr.maxV[b])
-                {
-                    lo = std::min(lo, pr.minV[b]);
-                    hi = std::max(hi, pr.maxV[b]);
-                }
+                lo = std::min(lo, pr.minV[b]);  // empty columns are +inf / -inf
+                hi = std::max(hi, pr.maxV[b]);
             }
         }
-        if (lo <= hi)
+        // [/learn:draw-signal]
+        if (!(lo <= hi))
+            continue;
+        if (hi - lo < 1e-12)
         {
-            if (hi - lo < 1e-12)
-            {
-                lo -= 0.5;
-                hi += 0.5;
-            }
-            const double margin = (hi - lo) * 0.08;
-            lo -= margin;
-            hi += margin;
-            auto& range = ranges_[i];
-            if (!range.valid)
-            {
-                range.lo = lo;
-                range.hi = hi;
-                range.valid = true;
-            }
-            else
-            {
-                // expand immediately, shrink slowly so that the view does not jitter
-                range.lo = lo < range.lo ? lo : range.lo + (lo - range.lo) * 0.1;
-                range.hi = hi > range.hi ? hi : range.hi + (hi - range.hi) * 0.1;
-            }
-            overlayLo = std::min(overlayLo, range.lo);
-            overlayHi = std::max(overlayHi, range.hi);
+            lo -= 0.5;
+            hi += 0.5;
         }
+        const double margin = (hi - lo) * 0.08;
+        lo -= margin;
+        hi += margin;
+        auto& range = ranges_[i];
+        if (!range.valid)
+            range = {lo, hi, true};
+        else
+        {
+            // expand immediately, shrink slowly so that the view does not jitter
+            range.lo = lo < range.lo ? lo : range.lo + (lo - range.lo) * 0.1;
+            range.hi = hi > range.hi ? hi : range.hi + (hi - range.hi) * 0.1;
+        }
+        overlayLo = std::min(overlayLo, range.lo);
+        overlayHi = std::max(overlayHi, range.hi);
     }
 
-    const double laneHeight = layout_ == Layout::Lanes ? area.height() / n : area.height();
+    double legendX = area.left() + 8;
     for (int i = 0; i < n; ++i)
     {
         const auto& channel = channels_[i];
-        const QRectF lane = layout_ == Layout::Lanes ? QRectF(area.left(), area.top() + i * laneHeight, area.width(), laneHeight) : area;
+        const QRectF lane = laneRect(i);
         double lo = ranges_[i].lo, hi = ranges_[i].hi;
-        if (layout_ == Layout::Overlay && overlayLo < overlayHi)
+        if (!lanes && overlayLo < overlayHi)
         {
             lo = overlayLo;
             hi = overlayHi;
@@ -310,91 +321,139 @@ void YtPlotWidget::paintEvent(QPaintEvent*)
             lo = -1;
             hi = 1;
         }
-
-        auto yOf = [&](double v) { return lane.bottom() - (v - lo) / (hi - lo) * lane.height(); };
+        const auto yOf = [&](double v) { return lane.bottom() - (v - lo) / (hi - lo) * lane.height(); };
 
         // Value grid and labels
-        if (layout_ == Layout::Lanes || i == 0)
+        if (lanes || i == 0)
         {
-            const double step = niceStep(hi - lo, std::max(2, static_cast<int>(lane.height() / 32)));
-            p.setFont(QFont(font().family(), 8));
-            for (double v = std::ceil(lo / step) * step; v <= hi; v += step)
+            p.setFont(small);
+            const double step = niceStep(hi - lo, std::max(2, static_cast<int>(lane.height() / 34)));
+            for (auto k = static_cast<int64_t>(std::ceil(lo / step)); k * step <= hi; ++k)
             {
-                const double y = yOf(v);
-                p.setPen(grid);
+                const double y = yOf(k * step);
+                p.setPen(colors.grid);
                 p.drawLine(QPointF(lane.left(), y), QPointF(lane.right(), y));
-                p.setPen(layout_ == Layout::Lanes ? channel->color.darker(130) : fg);
-                p.drawText(QRectF(2, y - 8, kLeft - 6, 16), Qt::AlignRight | Qt::AlignVCenter, formatValue(v));
+                if (y - lane.top() < 6 || lane.bottom() - y < 6)
+                    continue;  // would overlap the label of the next lane
+                p.setPen(colors.textMuted);
+                p.drawText(QRectF(2, y - 8, kLeft - 8, 16), Qt::AlignRight | Qt::AlignVCenter, formatValue(k * step));
             }
-        }
-        if (layout_ == Layout::Lanes && i > 0)
-        {
-            p.setPen(fg);
-            p.drawLine(QPointF(lane.left(), lane.top()), QPointF(lane.right(), lane.top()));
+            p.setPen(colors.border);
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(lane);
         }
 
-        // Signal
+        // [learn:draw-signal]
         const auto& pr = prepared[i];
-        p.setClipRect(lane);
-        QPen pen(channel->color, 1.0);
-        p.setPen(pen);
-        if (pr.hasData)
+        const auto gaps = channel->buffer->gaps(t0, t1);
+        p.save();
+        p.setClipRect(lane.adjusted(1, 1, 0, 0));
+        p.setPen(QPen(channel->color, 1.3));
+        if (pr.hasData && pr.polyline)
         {
-            if (pr.polyline)
+            p.setRenderHint(QPainter::Antialiasing);
+            QPainterPath path;
+            size_t gap = 0;
+            for (size_t k = 0; k < pr.t.size(); ++k)
             {
-                QPainterPath path;
-                for (size_t k = 0; k < pr.t.size(); ++k)
+                // Missing data: start a new line instead of connecting the samples before and after
+                bool connected = k > 0;
+                while (gap < gaps.size() && gaps[gap].second <= pr.t[k])
                 {
-                    const QPointF pt(timeToX(pr.t[k]), yOf(pr.v[k]));
-                    if (k == 0)
-                        path.moveTo(pt);
-                    else
-                        path.lineTo(pt);
+                    connected = connected && pr.t[k - 1] > gaps[gap].first;
+                    ++gap;
                 }
-                p.drawPath(path);
+                const QPointF point(timeToX(pr.t[k]), yOf(pr.v[k]));
+                if (connected)
+                    path.lineTo(point);
+                else
+                    path.moveTo(point);
             }
-            else
+            p.drawPath(path);
+        }
+        else if (pr.hasData)
+        {
+            // One vertical line per pixel column, extended so that it touches the previous column
+            double lastLo = inf, lastHi = -inf;
+            for (int b = 0; b < bins; ++b)
             {
-                for (int b = 0; b < bins; ++b)
+                if (pr.minV[b] > pr.maxV[b])
                 {
-                    if (pr.minV[b] > pr.maxV[b])
-                        continue;
-                    const double x = area.left() + b + 0.5;
-                    p.drawLine(QPointF(x, yOf(pr.minV[b])), QPointF(x, yOf(pr.maxV[b]) - 0.0));
+                    lastLo = inf;
+                    lastHi = -inf;
+                    continue;
                 }
+                double from = pr.minV[b], to = pr.maxV[b];
+                if (lastLo <= lastHi)
+                {
+                    from = std::min(from, lastHi);
+                    to = std::max(to, lastLo);
+                }
+                const double x = area.left() + b + 0.5;
+                p.drawLine(QPointF(x, yOf(from)), QPointF(x, yOf(to) - 0.5));
+                lastLo = pr.minV[b];
+                lastHi = pr.maxV[b];
             }
         }
-        p.setClipping(false);
+        // [/learn:draw-signal]
+
+        for (const auto& gap : gaps)
+        {
+            const double x0 = timeToX(gap.first);
+            const double x1 = std::max(timeToX(gap.second), x0 + 2);
+            QColor shade = colors.warning;
+            shade.setAlpha(70);
+            p.fillRect(QRectF(x0, lane.top(), x1 - x0, lane.height()), shade);
+            p.fillRect(QRectF(x0 - 2, lane.top(), x1 - x0 + 4, 4), colors.warning);
+        }
+        p.restore();
 
         // Legend with the latest value
-        double tl, vl;
+        double latestTime, latestValue;
         QString text = channel->name;
-        if (channel->buffer->latest(tl, vl))
-            text += QStringLiteral("  %1 %2").arg(formatValue(vl), channel->unit);
-        p.setFont(QFont(font().family(), 9, QFont::Bold));
-        const double legendY = layout_ == Layout::Lanes ? lane.top() + 3 : lane.top() + 3 + i * 16;
-        p.setPen(channel->color);
-        p.fillRect(QRectF(lane.left() + 6, legendY + 3, 10, 10), channel->color);
-        p.setPen(fg);
-        p.drawText(QRectF(lane.left() + 20, legendY, lane.width() - 24, 16), Qt::AlignLeft | Qt::AlignVCenter, text);
+        const bool hasLatest = channel->buffer->latest(latestTime, latestValue);
+        if (hasLatest && std::fabs(latestValue) < (hi - lo) * 1e-9)
+            latestValue = 0.0;  // rounding error
+        if (hasLatest)
+            text += QStringLiteral("   %1 %2").arg(formatValue(latestValue), channel->unit);
+        QFont bold = font();
+        bold.setPointSize(9);
+        bold.setBold(true);
+        p.setFont(bold);
+        const double textWidth = p.fontMetrics().horizontalAdvance(text);
+        QRectF chip(lanes ? lane.left() + 8 : legendX, lane.top() + 6, textWidth + 28, 20);
+        QColor chipColor = colors.surface;
+        chipColor.setAlpha(225);
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(chipColor);
+        p.drawRoundedRect(chip, 5, 5);
+        p.setBrush(channel->color);
+        p.drawEllipse(QPointF(chip.left() + 10, chip.center().y()), 4, 4);
+        p.setPen(colors.text);
+        p.drawText(chip.adjusted(20, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, text);
+        p.restore();
+        legendX += chip.width() + 4;
     }
 
     // Cursors
-    auto drawCursor = [&](double t, const QString& label, const QColor& color)
+    const auto drawCursor = [&](double t, const QString& label, const QColor& color)
     {
         if (t < t0 || t > t1)
             return;
         const double x = timeToX(t);
-        p.setPen(QPen(color, 1, Qt::DashLine));
+        p.setPen(QPen(color, 1.4, Qt::DashLine));
         p.drawLine(QPointF(x, area.top()), QPointF(x, area.bottom()));
-        p.setPen(color);
-        p.setFont(QFont(font().family(), 9, QFont::Bold));
-        p.drawText(QPointF(x + 3, area.top() + 24), label);
+        const QRectF tag(x + 1, area.bottom() - 18, 18, 18);
+        p.fillRect(tag, color);
+        p.setPen(colors.surface);
+        p.drawText(tag, Qt::AlignCenter, label);
     };
     if (hasA_)
-        drawCursor(cursorA_, QStringLiteral("A"), QColor(220, 90, 0));
+        drawCursor(cursorA_, QStringLiteral("A"), colors.danger);
     if (hasB_)
-        drawCursor(cursorB_, QStringLiteral("B"), QColor(0, 120, 200));
+        drawCursor(cursorB_, QStringLiteral("B"), colors.accent);
 }
 
 void YtPlotWidget::mousePressEvent(QMouseEvent* event)
@@ -410,17 +469,7 @@ void YtPlotWidget::mousePressEvent(QMouseEvent* event)
     }
     else if (event->button() == Qt::LeftButton && cursorsEnabled_)
     {
-        cursorA_ = xToTime(event->position().x());
-        hasA_ = true;
-        update();
-        Q_EMIT cursorsChanged();
-    }
-    else if (event->button() == Qt::RightButton && cursorsEnabled_)
-    {
-        cursorB_ = xToTime(event->position().x());
-        hasB_ = true;
-        update();
-        Q_EMIT cursorsChanged();
+        placeCursor((event->modifiers() & Qt::ShiftModifier) != 0, event->position().x());
     }
 }
 
@@ -441,12 +490,7 @@ void YtPlotWidget::mouseReleaseEvent(QMouseEvent* event)
         dragging_ = false;
         const double moved = std::fabs(event->position().x() - dragStart_.x());
         if (moved < 3 && cursorsEnabled_)
-        {
-            cursorA_ = xToTime(event->position().x());
-            hasA_ = true;
-            update();
-            Q_EMIT cursorsChanged();
-        }
+            placeCursor(false, event->position().x());
     }
 }
 

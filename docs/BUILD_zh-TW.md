@@ -285,7 +285,7 @@ SELF-TEST PASSED
 直接雙擊 `daq_studio.exe`，或在命令列輸入 `daq_studio.exe`。
 （也可以用 `daq_studio.exe --connect daqref://device0` 讓程式一開啟就連線模擬裝置。）
 
-![DAQ Studio M0 畫面](../apps/daq_studio/docs/screenshot_m0.png)
+![DAQ Studio 畫面](../apps/daq_studio/docs/screenshot_live.png)
 
 1. 按工具列的「**加入模擬裝置**」→ 左側「裝置與通道」會出現 `RefDev0`，展開可看到通道 `RefCh0`、`RefCh1` 與其訊號 `AI0`、`AI1`（以及時間軸訊號）。
 2. 點選任一裝置/通道/訊號，中間會顯示它的屬性（型號、序號、單位、資料型別等）。

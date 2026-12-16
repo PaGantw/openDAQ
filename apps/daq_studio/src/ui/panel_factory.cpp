@@ -6,7 +6,7 @@ namespace daq_studio
 
 QList<QPair<QString, QString>> panelTypes()
 {
-    return {{QStringLiteral("yt"), QObject::tr("Y-t 波形圖")}, {QStringLiteral("numeric"), QObject::tr("數值顯示")}};
+    return {{QStringLiteral("yt"), QObject::tr("波形圖")}, {QStringLiteral("numeric"), QObject::tr("數值顯示")}};
 }
 
 std::unique_ptr<DashboardPanel> createPanel(const QString& typeId, const AppContext& context)

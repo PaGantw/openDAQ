@@ -1,14 +1,14 @@
 # DAQ Studio - a Catman-like measurement application built on openDAQ + Qt 6.
 set(DAQ_STUDIO_VERSION "0.1.0")
 
-find_package(Qt6 6.4 QUIET COMPONENTS Widgets Network)
+find_package(Qt6 6.4 QUIET COMPONENTS Widgets Network Test)
 if (NOT Qt6_FOUND)
     # Run again without QUIET so CMake prints why Qt could not be loaded.
-    find_package(Qt6 6.4 COMPONENTS Widgets Network)
+    find_package(Qt6 6.4 COMPONENTS Widgets Network Test)
 endif()
 if (NOT Qt6_FOUND)
     message(FATAL_ERROR
-        "DAQ Studio needs Qt 6 (Widgets), but CMake could not find it.\n"
+        "DAQ Studio needs Qt 6 (Widgets, Network, Test), but CMake could not find it.\n"
         "  CMAKE_PREFIX_PATH (CMake variable): ${CMAKE_PREFIX_PATH}\n"
         "  CMAKE_PREFIX_PATH (environment):    $ENV{CMAKE_PREFIX_PATH}\n"
         "  Qt6_DIR:                            ${Qt6_DIR}\n"
@@ -20,6 +20,7 @@ endif()
 message(STATUS "DAQ Studio ${DAQ_STUDIO_VERSION}: using Qt ${Qt6_VERSION} from ${Qt6_DIR}")
 
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 set(DAQ_STUDIO_CORE_SOURCES
     src/core/daq_session.h
@@ -36,6 +37,18 @@ set(DAQ_STUDIO_CORE_SOURCES
 )
 
 set(DAQ_STUDIO_UI_SOURCES
+    src/learn/learn_library.h
+    src/learn/learn_library.cpp
+    src/ui/code_highlighter.h
+    src/ui/code_highlighter.cpp
+    src/ui/learn_controller.h
+    src/ui/learn_controller.cpp
+    src/ui/learn_panel.h
+    src/ui/learn_panel.cpp
+    src/ui/property_panel.h
+    src/ui/property_panel.cpp
+    src/ui/theme.h
+    src/ui/theme.cpp
     src/ui/main_window.h
     src/ui/main_window.cpp
     src/ui/add_device_dialog.h
@@ -64,11 +77,67 @@ target_link_libraries(daq_studio_core PUBLIC daq::opendaq Qt6::Core Qt6::Gui Qt6
 # keyword macros and use Q_SIGNALS / Q_SLOTS / Q_EMIT instead.
 target_compile_definitions(daq_studio_core PUBLIC QT_NO_KEYWORDS)
 
-add_executable(daq_studio WIN32
-    src/main.cpp
-    ${DAQ_STUDIO_UI_SOURCES}
-)
-target_link_libraries(daq_studio PRIVATE daq_studio_core Qt6::Widgets)
+# Windows and panels - a library, so that the tests can use them as well.
+add_library(daq_studio_ui STATIC ${DAQ_STUDIO_UI_SOURCES})
+target_link_libraries(daq_studio_ui PUBLIC daq_studio_core Qt6::Widgets)
+
+# Help content: the topics, the examples and the source files shown by "explain" are compiled into the program.
+# The topic files name their source files ("source: <file>#<region> | <label>"); add a file by naming it there.
+file(GLOB DAQ_STUDIO_TOPICS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/learn/topics/*.md)
+file(GLOB DAQ_STUDIO_EXAMPLES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/learn/examples/cpp/*.cpp)
+file(GLOB DAQ_STUDIO_PYTHON_EXAMPLES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/learn/examples/python/*.py)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DAQ_STUDIO_TOPICS})
+set(DAQ_STUDIO_SHOWN_SOURCES)
+foreach(topic IN LISTS DAQ_STUDIO_TOPICS)
+    file(STRINGS ${topic} source_lines REGEX "^source: ")
+    foreach(line IN LISTS source_lines)
+        string(REGEX REPLACE "^source: ([^#| ]+).*$" "\\1" source_file "${line}")
+        list(APPEND DAQ_STUDIO_SHOWN_SOURCES ${source_file})
+    endforeach()
+endforeach()
+list(REMOVE_DUPLICATES DAQ_STUDIO_SHOWN_SOURCES)
+
+set(qrc "<RCC>\n<qresource prefix=\"/learn\">\n")
+foreach(file IN LISTS DAQ_STUDIO_TOPICS DAQ_STUDIO_EXAMPLES DAQ_STUDIO_PYTHON_EXAMPLES)
+    file(RELATIVE_PATH alias ${CMAKE_CURRENT_SOURCE_DIR}/learn ${file})
+    string(APPEND qrc "<file alias=\"${alias}\">${file}</file>\n")
+endforeach()
+foreach(name IN ITEMS CMakeLists.txt utf8_console.cpp README.md)
+    string(APPEND qrc "<file alias=\"template/${name}\">${CMAKE_CURRENT_SOURCE_DIR}/learn/template/${name}</file>\n")
+endforeach()
+foreach(source_file IN LISTS DAQ_STUDIO_SHOWN_SOURCES)
+    set(absolute ${CMAKE_CURRENT_SOURCE_DIR}/${source_file})          # DAQ Studio
+    if (NOT EXISTS ${absolute})
+        set(absolute ${PROJECT_SOURCE_DIR}/${source_file})            # openDAQ SDK
+    endif()
+    if (NOT EXISTS ${absolute})
+        message(FATAL_ERROR "Help topic refers to a source file that does not exist: ${source_file}")
+    endif()
+    string(APPEND qrc "<file alias=\"source/${source_file}\">${absolute}</file>\n")
+endforeach()
+string(APPEND qrc "</qresource>\n</RCC>\n")
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/learn.qrc CONTENT "${qrc}" @ONLY)
+
+# Part of each program, not of daq_studio_ui: the linker drops resources in a static library.
+set(DAQ_STUDIO_LEARN_QRC ${CMAKE_CURRENT_BINARY_DIR}/learn.qrc)
+
+add_executable(daq_studio WIN32 src/main.cpp ${DAQ_STUDIO_LEARN_QRC})
+target_link_libraries(daq_studio PRIVATE daq_studio_ui)
+
+# The examples shown in the help panel are real programs; the panel starts them from the program folder.
+set(DAQ_STUDIO_EXAMPLE_TARGETS)
+foreach(file IN LISTS DAQ_STUDIO_EXAMPLES)
+    get_filename_component(name ${file} NAME_WE)
+    add_executable(example_${name} ${file} learn/template/utf8_console.cpp)
+    target_compile_features(example_${name} PRIVATE cxx_std_17)
+    target_link_libraries(example_${name} PRIVATE daq::opendaq)
+    set_target_properties(example_${name} PROPERTIES AUTOMOC OFF AUTORCC OFF)
+    if (MSVC)
+        target_compile_options(example_${name} PRIVATE /utf-8)
+    endif()
+    list(APPEND DAQ_STUDIO_EXAMPLE_TARGETS example_${name})
+endforeach()
+add_dependencies(daq_studio ${DAQ_STUDIO_EXAMPLE_TARGETS})
 target_compile_definitions(daq_studio PRIVATE DAQ_STUDIO_VERSION="${DAQ_STUDIO_VERSION}")
 
 if (MSVC)
@@ -102,9 +171,33 @@ if (WIN32)
     endif()
 endif()
 
-# Smoke test: start an openDAQ instance, add a simulated device, list its channels.
 enable_testing()
+
+# Smoke test: start an openDAQ instance, add a simulated device, list its channels.
 add_test(NAME daq_studio_self_test COMMAND daq_studio --self-test)
-set_tests_properties(daq_studio_self_test PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    TIMEOUT 120)
+set_tests_properties(daq_studio_self_test PROPERTIES TIMEOUT 120)
+
+# Unit and window tests (Qt Test). They use simulated devices and their own settings file.
+add_executable(daq_studio_tests tests/daq_studio_tests.cpp ${DAQ_STUDIO_LEARN_QRC})
+target_link_libraries(daq_studio_tests PRIVATE daq_studio_ui Qt6::Test)
+add_dependencies(daq_studio_tests daq_studio)
+if (WIN32)
+    # windeployqt copies what daq_studio.exe needs; the tests need Qt6Test.dll as well
+    add_custom_command(TARGET daq_studio_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::Test> $<TARGET_FILE_DIR:daq_studio_tests>
+        VERBATIM)
+endif()
+add_test(NAME daq_studio_tests COMMAND daq_studio_tests)
+set_tests_properties(daq_studio_tests PROPERTIES TIMEOUT 300)
+if (NOT WIN32)
+    # windeployqt does not copy the offscreen plugin, so Windows uses the normal one.
+    set_tests_properties(daq_studio_self_test daq_studio_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+# Every example must run with its default values.
+foreach(target IN LISTS DAQ_STUDIO_EXAMPLE_TARGETS)
+    add_test(NAME daq_studio_${target} COMMAND ${target} WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(daq_studio_${target} PROPERTIES
+        ENVIRONMENT "OPENDAQ_MODULES_PATH=$<TARGET_FILE_DIR:daq_studio>"
+        TIMEOUT 60)
+endforeach()

@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QSettings>
 #include <QTextStream>
 
 #include <cstdio>
@@ -22,6 +23,7 @@
 #include "core/daq_session.h"
 #include "core/diagnostics.h"
 #include "ui/main_window.h"
+#include "ui/theme.h"
 
 namespace
 {
@@ -131,7 +133,10 @@ int main(int argc, char* argv[])
                                      QStringLiteral("file"),
                                      QDir::temp().filePath(QStringLiteral("daq_studio_diagnose.log")));
     QCommandLineOption startOption(QStringLiteral("start"), QStringLiteral("Start acquisition right after connecting."));
-    parser.addOptions({startOption, selfTestOption, modulePathOption, deviceOption, connectOption, diagnoseOption, logFileOption});
+    QCommandLineOption explainOption(QStringLiteral("explain"),
+                                     QStringLiteral("Open this help topic, e.g. overview or add-device."),
+                                     QStringLiteral("topic"));
+    parser.addOptions({explainOption, startOption, selfTestOption, modulePathOption, deviceOption, connectOption, diagnoseOption, logFileOption});
     parser.process(app);
 
     const QString modulePath = parser.isSet(modulePathOption) ? parser.value(modulePathOption) : defaultModulePath();
@@ -148,11 +153,14 @@ int main(int argc, char* argv[])
         return daq_studio::runDiagnose(out, modulePath, parser.value(diagnoseOption), parser.value(logFileOption));
     }
 
+    daq_studio::Theme::instance().apply(QSettings().value(QStringLiteral("darkTheme"), false).toBool());
     daq_studio::MainWindow window(modulePath);
     window.show();
     for (const auto& connection : parser.values(connectOption))
         window.connectTo(connection);
     if (parser.isSet(startOption))
         window.startAcquisition();
+    if (parser.isSet(explainOption))
+        window.explain(parser.value(explainOption));
     return app.exec();
 }

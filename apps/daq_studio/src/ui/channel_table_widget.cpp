@@ -1,15 +1,20 @@
 #include "ui/channel_table_widget.h"
 
+#include <QColorDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QMenu>
+#include <QPainter>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/channel_registry.h"
+#include "ui/theme.h"
 
 namespace daq_studio
 {
@@ -36,6 +41,31 @@ QString rateText(double hz)
     return QStringLiteral("%1 S/s").arg(hz, 0, 'g', 4);
 }
 
+// [learn:tare]
+// Uses the mean of the last half second as the new zero point
+void tare(Channel& channel)
+{
+    double t, v;
+    if (!channel.buffer->latest(t, v))
+        return;
+    const auto s = channel.buffer->stats(t - 0.5, t);
+    if (s.count > 0)
+        channel.tare = channel.tare.load() + s.mean;
+}
+// [/learn:tare]
+
+QIcon colorIcon(const QColor& color)
+{
+    QPixmap pixmap(48, 48);
+    pixmap.fill(Qt::transparent);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    p.setBrush(color);
+    p.drawEllipse(6, 6, 36, 36);
+    return QIcon(pixmap);
+}
+
 }  // namespace
 
 ChannelTableWidget::ChannelTableWidget(ChannelRegistry& registry, QWidget* parent)
@@ -43,12 +73,12 @@ ChannelTableWidget::ChannelTableWidget(ChannelRegistry& registry, QWidget* paren
     , registry_(registry)
 {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(2, 2, 2, 2);
+    layout->setContentsMargins(8, 8, 8, 0);
 
     auto* bar = new QHBoxLayout();
     auto* showAll = new QPushButton(tr("全部顯示"), this);
     auto* hideAll = new QPushButton(tr("全部隱藏"), this);
-    auto* tareAll = new QPushButton(tr("全部歸零 (Tare)"), this);
+    auto* tareAll = new QPushButton(tr("全部歸零"), this);
     auto* clearTare = new QPushButton(tr("清除歸零"), this);
     bar->addWidget(showAll);
     bar->addWidget(hideAll);
@@ -59,10 +89,14 @@ ChannelTableWidget::ChannelTableWidget(ChannelRegistry& registry, QWidget* paren
 
     table_ = new QTableWidget(0, ColCount, this);
     table_->setHorizontalHeaderLabels({tr("顯示"), tr("名稱"), tr("裝置"), tr("單位"), tr("取樣率"), tr("縮放 a"), tr("偏移 b"), tr("目前值"), tr("歸零"),
-                                       tr("警報"), tr("下限"), tr("上限")});
+                                       tr("檢查上下限"), tr("下限"), tr("上限"), tr("缺漏")});
     table_->verticalHeader()->setVisible(false);
     table_->horizontalHeader()->setStretchLastSection(true);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table_->setAlternatingRowColors(true);
+    table_->setShowGrid(false);
+    table_->verticalHeader()->setDefaultSectionSize(32);
+    table_->setIconSize({14, 14});
     layout->addWidget(table_, 1);
 
     connect(table_, &QTableWidget::itemChanged, this, &ChannelTableWidget::onItemChanged);
@@ -85,15 +119,8 @@ ChannelTableWidget::ChannelTableWidget(ChannelRegistry& registry, QWidget* paren
             [this]
             {
                 for (const auto& c : registry_.channels())
-                {
-                    double t, v;
-                    if (c->enabled && c->buffer->latest(t, v))
-                    {
-                        const auto s = c->buffer->stats(t - 0.5, t);
-                        if (s.count > 0)
-                            c->tare = c->tare.load() + s.mean;
-                    }
-                }
+                    if (c->enabled)
+                        tare(*c);
             });
     connect(clearTare, &QPushButton::clicked, this,
             [this]
@@ -131,11 +158,12 @@ void ChannelTableWidget::rebuild()
         auto* show = makeItem(ColShow, {}, false);
         show->setFlags(show->flags() | Qt::ItemIsUserCheckable);
         show->setCheckState(c->enabled ? Qt::Checked : Qt::Unchecked);
-        show->setBackground(c->color.lighter(170));
 
-        makeItem(ColName, c->name, true);
+        auto* name = makeItem(ColName, c->name, true);
+        name->setIcon(colorIcon(c->color));
+        name->setToolTip(tr("點兩下可以改名稱；右鍵可以改顏色"));
         makeItem(ColDevice, c->isMath ? tr("數學通道") : QStringLiteral("%1 / %2").arg(c->deviceName, c->groupName), false);
-        makeItem(ColUnit, c->unit, c->isMath);
+        makeItem(ColUnit, c->unit, true)->setToolTip(tr("點兩下可以改單位；清空後會恢復裝置回報的單位"));
         makeItem(ColRate, rateText(c->sampleRate), false);
         makeItem(ColScaleA, QString::number(c->scaleA.load(), 'g', 10), true);
         makeItem(ColScaleB, QString::number(c->scaleB.load(), 'g', 10), true);
@@ -143,16 +171,8 @@ void ChannelTableWidget::rebuild()
 
         auto* tareButton = new QPushButton(tr("歸零"), table_);
         connect(tareButton, &QPushButton::clicked, this,
-                [c]
-                {
-                    double t, v;
-                    if (c->buffer->latest(t, v))
-                    {
-                        const auto s = c->buffer->stats(t - 0.5, t);
-                        if (s.count > 0)
-                            c->tare = c->tare.load() + s.mean;
-                    }
-                });
+                [c] { tare(*c); });
+        tareButton->setProperty("compact", true);
         table_->setCellWidget(row, ColTare, tareButton);
 
         auto* alarm = makeItem(ColAlarm, {}, false);
@@ -160,9 +180,13 @@ void ChannelTableWidget::rebuild()
         alarm->setCheckState(c->alarmEnabled ? Qt::Checked : Qt::Unchecked);
         makeItem(ColLow, QString::number(c->alarmLow.load(), 'g', 8), true);
         makeItem(ColHigh, QString::number(c->alarmHigh.load(), 'g', 8), true);
+        makeItem(ColGaps, {}, false);
     }
     table_->resizeColumnsToContents();
+    table_->setColumnWidth(ColName, std::max(150, table_->columnWidth(ColName)));
+    table_->setColumnWidth(ColValue, 140);
     updating_ = false;
+    refreshValues();
 }
 
 void ChannelTableWidget::refreshValues()
@@ -176,8 +200,59 @@ void ChannelTableWidget::refreshValues()
         double t, v;
         if (auto* item = table_->item(row, ColValue))
             item->setText(channels[row]->buffer->latest(t, v) ? QStringLiteral("%1 %2").arg(fmt(v), channels[row]->unit) : QStringLiteral("—"));
+        if (auto* item = table_->item(row, ColGaps))
+        {
+            const auto gaps = channels[row]->gapCount.load();
+            item->setText(gaps == 0 ? QStringLiteral("—") : tr("%1 次，%2 筆").arg(gaps).arg(channels[row]->lostSamples.load()));
+            item->setForeground(gaps == 0 ? Theme::colors().textMuted : Theme::colors().warning);
+        }
     }
     updating_ = false;
+}
+
+ChannelTableWidget::Hit ChannelTableWidget::hit(const QPoint& pos) const
+{
+    const QPoint inTable = table_->viewport()->mapFrom(this, pos);
+    Hit result;
+    const int row = table_->rowAt(inTable.y());
+    if (table_->viewport()->rect().contains(inTable) && row >= 0 && row < static_cast<int>(registry_.channels().size()))
+        result.channel = registry_.channels()[row];
+    switch (table_->rect().contains(table_->mapFrom(this, pos)) ? table_->columnAt(inTable.x()) : -1)
+    {
+        case ColDevice: result.topic = QStringLiteral("device-tree"); break;
+        case ColRate: result.topic = QStringLiteral("acquisition"); break;
+        case ColValue: result.topic = QStringLiteral("numeric"); break;
+        case ColGaps: result.topic = QStringLiteral("data-gaps"); break;
+        default: result.topic = QStringLiteral("channel-table"); break;
+    }
+    return result;
+}
+
+void ChannelTableWidget::fillMenu(QMenu& menu, const QPoint& pos)
+{
+    const auto channel = hit(pos).channel;
+    if (!channel)
+        return;
+    menu.addAction(tr("歸零"), this, [channel] { tare(*channel); });
+    menu.addAction(tr("清除歸零"), this, [channel] { channel->tare = 0.0; })->setEnabled(channel->tare != 0.0);
+    menu.addAction(tr("改變顏色…"), this, [this, channel] { chooseColor(channel); });
+    menu.addAction(tr("縮放還原為 1，偏移還原為 0"), this,
+                   [this, channel]
+                   {
+                       channel->scaleA = 1.0;
+                       channel->scaleB = 0.0;
+                       registry_.notifySettingsChanged();
+                       rebuild();
+                   });
+}
+
+void ChannelTableWidget::chooseColor(const ChannelPtr& channel)
+{
+    const QColor color = QColorDialog::getColor(channel->color, this, tr("選擇 %1 的顏色").arg(channel->name));
+    if (!color.isValid())
+        return;
+    registry_.setColor(channel, color);
+    rebuild();
 }
 
 void ChannelTableWidget::onItemChanged(QTableWidgetItem* item)
@@ -187,58 +262,61 @@ void ChannelTableWidget::onItemChanged(QTableWidgetItem* item)
     const auto channel = registry_.find(item->data(Qt::UserRole).toString());
     if (!channel)
         return;
-    bool ok = true;
+    const QString text = item->text().trimmed();
+    // Changes the number when the text is valid, otherwise shows the old number again
+    const auto setNumber = [&](std::atomic<double>& target)
+    {
+        bool ok = false;
+        const double value = text.toDouble(&ok);
+        if (ok && std::isfinite(value))
+            target = value;
+        else
+        {
+            updating_ = true;
+            item->setText(QString::number(target.load(), 'g', 10));
+            updating_ = false;
+        }
+    };
+    const auto showText = [&](const QString& value)
+    {
+        updating_ = true;
+        item->setText(value);
+        updating_ = false;
+    };
     switch (item->column())
     {
         case ColShow:
-            registry_.setEnabled(channel, item->checkState() == Qt::Checked);
-            break;
+            // Rebuilds the table, which deletes this item: do it after the event is finished
+            QTimer::singleShot(0, this, [this, channel, on = item->checkState() == Qt::Checked] { registry_.setEnabled(channel, on); });
+            return;
         case ColName:
-            channel->name = item->text();
-            break;
+            if (!text.isEmpty())
+                registry_.rename(channel, text);
+            showText(channel->name);
+            return;
         case ColUnit:
-            channel->unit = item->text();
-            break;
+            registry_.setUnit(channel, text.isEmpty() ? channel->deviceUnit : text);
+            showText(channel->unit);
+            return;
         case ColScaleA:
-        {
-            const double v = item->text().toDouble(&ok);
-            if (ok)
-                channel->scaleA = v;
+            setNumber(channel->scaleA);
             break;
-        }
         case ColScaleB:
-        {
-            const double v = item->text().toDouble(&ok);
-            if (ok)
-                channel->scaleB = v;
+            setNumber(channel->scaleB);
             break;
-        }
         case ColAlarm:
             channel->alarmEnabled = item->checkState() == Qt::Checked;
             break;
         case ColLow:
-        {
-            const double v = item->text().toDouble(&ok);
-            if (ok)
-                channel->alarmLow = v;
+            setNumber(channel->alarmLow);
             break;
-        }
         case ColHigh:
-        {
-            const double v = item->text().toDouble(&ok);
-            if (ok)
-                channel->alarmHigh = v;
+            setNumber(channel->alarmHigh);
             break;
-        }
         default:
-            break;
+            return;
     }
-    if (!ok)
-    {
-        updating_ = true;
-        item->setText(item->column() == ColScaleA ? QString::number(channel->scaleA.load()) : QString::number(channel->scaleB.load()));
-        updating_ = false;
-    }
+    registry_.notifySettingsChanged();
 }
 
 }  // namespace daq_studio

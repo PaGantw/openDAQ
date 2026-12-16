@@ -1,6 +1,5 @@
 #include "core/channel_registry.h"
 
-#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
@@ -17,8 +16,8 @@ ChannelRegistry::ChannelRegistry(QObject* parent)
 
 QColor ChannelRegistry::nextColor()
 {
-    static const char* palette[] = {"#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b", "#e377c2", "#17becf",
-                                    "#bcbd22", "#7f7f7f", "#393b79", "#ad494a"};
+    static const char* palette[] = {"#2f81f7", "#f0883e", "#2da44e", "#db61a2", "#8957e5", "#1b9aaa", "#d1242f", "#bf8700",
+                                    "#6e7781", "#0a7ea4", "#a475f9", "#57ab5a"};
     return QColor(QLatin1String(palette[colorIndex_++ % 12]));
 }
 
@@ -72,16 +71,24 @@ void ChannelRegistry::refresh(const QVector<DeviceSnapshot>& devices, int maxAut
                     channel->id = signal.globalId;
                     channel->name = signal.name;
                     channel->color = nextColor();
+                    // Signal path inside the device, without the device id that can differ between sessions
+                    channel->storageKey = device.connectionString + QLatin1Char('|') + signal.globalId.mid(device.globalId.size());
+                    channel->unit = signal.unit;
                     if (enabledCount < maxAutoEnabled)
                     {
                         channel->enabled = true;
                         ++enabledCount;
                     }
+                    const auto stored = stored_.constFind(channel->storageKey);
+                    if (stored != stored_.constEnd())
+                        applyJson(*channel, *stored);
                     channels_.push_back(channel);
                 }
                 channel->deviceName = device.name;
                 channel->groupName = group.name;
-                channel->unit = signal.unit;
+                if (channel->unit == channel->deviceUnit || channel->unit.isEmpty())
+                    channel->unit = signal.unit;  // not changed by the user
+                channel->deviceUnit = signal.unit;
                 channel->sampleRate = signal.sampleRate;
                 channel->signal = signal.signal;
                 // A rate-dependent buffer: keep about two minutes of data (at least 64k samples, at most 8M).
@@ -95,7 +102,10 @@ void ChannelRegistry::refresh(const QVector<DeviceSnapshot>& devices, int maxAut
         }
     }
 
-    // Drop device channels whose signal disappeared (device removed)
+    // Drop device channels whose signal disappeared (device removed), but remember what the user set
+    for (const auto& c : channels_)
+        if (!c->isMath && !present.contains(c->id))
+            stored_[c->storageKey] = toJson(*c);
     channels_.erase(std::remove_if(channels_.begin(),
                                    channels_.end(),
                                    [&](const ChannelPtr& c) { return !c->isMath && !present.contains(c->id); }),
@@ -129,82 +139,77 @@ void ChannelRegistry::setEnabled(const ChannelPtr& channel, bool enabled)
     Q_EMIT channelsChanged();
 }
 
+void ChannelRegistry::rename(const ChannelPtr& channel, const QString& name)
+{
+    channel->name = name;
+    Q_EMIT settingsChanged();
+}
+
+void ChannelRegistry::setUnit(const ChannelPtr& channel, const QString& unit)
+{
+    channel->unit = unit;
+    Q_EMIT settingsChanged();
+}
+
+void ChannelRegistry::setColor(const ChannelPtr& channel, const QColor& color)
+{
+    channel->color = color;
+    Q_EMIT settingsChanged();
+}
+
+QJsonObject ChannelRegistry::toJson(const Channel& c)
+{
+    QJsonObject o;
+    o[QStringLiteral("name")] = c.name;
+    if (c.unit != c.deviceUnit)
+        o[QStringLiteral("unit")] = c.unit;  // otherwise follow the unit reported by the device
+    o[QStringLiteral("enabled")] = c.enabled.load();
+    o[QStringLiteral("scaleA")] = c.scaleA.load();
+    o[QStringLiteral("scaleB")] = c.scaleB.load();
+    o[QStringLiteral("color")] = c.color.name();
+    o[QStringLiteral("alarmEnabled")] = c.alarmEnabled.load();
+    o[QStringLiteral("alarmLow")] = c.alarmLow.load();
+    o[QStringLiteral("alarmHigh")] = c.alarmHigh.load();
+    return o;
+}
+
+void ChannelRegistry::applyJson(Channel& c, const QJsonObject& o)
+{
+    c.name = o[QStringLiteral("name")].toString(c.name);
+    c.unit = o[QStringLiteral("unit")].toString(c.unit);
+    c.enabled = o[QStringLiteral("enabled")].toBool(c.enabled);
+    c.scaleA = o[QStringLiteral("scaleA")].toDouble(1.0);
+    c.scaleB = o[QStringLiteral("scaleB")].toDouble(0.0);
+    const QColor color(o[QStringLiteral("color")].toString());
+    if (color.isValid())
+        c.color = color;
+    c.alarmEnabled = o[QStringLiteral("alarmEnabled")].toBool(false);
+    c.alarmLow = o[QStringLiteral("alarmLow")].toDouble(0.0);
+    c.alarmHigh = o[QStringLiteral("alarmHigh")].toDouble(0.0);
+}
+
 QByteArray ChannelRegistry::saveSettings() const
 {
-    QJsonArray array;
+    auto all = stored_;
     for (const auto& c : channels_)
-    {
-        QJsonObject o;
-        o[QStringLiteral("id")] = c->id;
-        o[QStringLiteral("name")] = c->name;
-        o[QStringLiteral("unit")] = c->unit;
-        o[QStringLiteral("enabled")] = c->enabled.load();
-        o[QStringLiteral("scaleA")] = c->scaleA.load();
-        o[QStringLiteral("scaleB")] = c->scaleB.load();
-        o[QStringLiteral("tare")] = c->tare.load();
-        o[QStringLiteral("color")] = c->color.name();
-        o[QStringLiteral("alarmEnabled")] = c->alarmEnabled.load();
-        o[QStringLiteral("alarmLow")] = c->alarmLow.load();
-        o[QStringLiteral("alarmHigh")] = c->alarmHigh.load();
-        o[QStringLiteral("isMath")] = c->isMath;
-        if (c->isMath)
-        {
-            o[QStringLiteral("expression")] = c->mathExpression;
-            o[QStringLiteral("inputs")] = QJsonArray::fromStringList(c->mathInputs);
-            o[QStringLiteral("filter")] = c->mathFilterType;
-            o[QStringLiteral("cutoff")] = c->mathFilterCutoff;
-            o[QStringLiteral("cutoff2")] = c->mathFilterCutoff2;
-            o[QStringLiteral("order")] = c->mathFilterOrder;
-            o[QStringLiteral("window")] = c->mathWindow;
-        }
-        array.push_back(o);
-    }
-    return QJsonDocument(array).toJson(QJsonDocument::Compact);
+        if (!c->isMath && !c->storageKey.isEmpty())
+            all[c->storageKey] = toJson(*c);
+    QJsonObject root;
+    for (auto it = all.constBegin(); it != all.constEnd(); ++it)
+        root[it.key()] = it.value();
+    return QJsonDocument(root).toJson(QJsonDocument::Compact);
 }
 
 void ChannelRegistry::loadSettings(const QByteArray& json)
 {
-    const auto doc = QJsonDocument::fromJson(json);
-    for (const auto& value : doc.array())
+    const auto root = QJsonDocument::fromJson(json).object();
+    for (auto it = root.constBegin(); it != root.constEnd(); ++it)
+        stored_[it.key()] = it.value().toObject();
+    for (const auto& c : channels_)
     {
-        const auto o = value.toObject();
-        const QString id = o[QStringLiteral("id")].toString();
-        ChannelPtr c = find(id);
-        if (!c && o[QStringLiteral("isMath")].toBool())
-        {
-            c = std::make_shared<Channel>();
-            c->id = id;
-            c->isMath = true;
-            c->buffer->setCapacity(1 << 20);
-            channels_.push_back(c);
-            mathCounter_ = std::max(mathCounter_, id.mid(5).toInt());
-        }
-        if (!c)
-            continue;  // device not connected: settings cannot be applied
-        c->name = o[QStringLiteral("name")].toString(c->name);
-        if (c->isMath)
-            c->unit = o[QStringLiteral("unit")].toString();
-        c->enabled = o[QStringLiteral("enabled")].toBool(c->enabled);
-        c->scaleA = o[QStringLiteral("scaleA")].toDouble(1.0);
-        c->scaleB = o[QStringLiteral("scaleB")].toDouble(0.0);
-        c->tare = o[QStringLiteral("tare")].toDouble(0.0);
-        if (o.contains(QStringLiteral("color")))
-            c->color = QColor(o[QStringLiteral("color")].toString());
-        c->alarmEnabled = o[QStringLiteral("alarmEnabled")].toBool(false);
-        c->alarmLow = o[QStringLiteral("alarmLow")].toDouble(0.0);
-        c->alarmHigh = o[QStringLiteral("alarmHigh")].toDouble(0.0);
-        if (c->isMath)
-        {
-            c->mathExpression = o[QStringLiteral("expression")].toString();
-            c->mathInputs.clear();
-            for (const auto& in : o[QStringLiteral("inputs")].toArray())
-                c->mathInputs << in.toString();
-            c->mathFilterType = o[QStringLiteral("filter")].toString();
-            c->mathFilterCutoff = o[QStringLiteral("cutoff")].toDouble(100.0);
-            c->mathFilterCutoff2 = o[QStringLiteral("cutoff2")].toDouble(200.0);
-            c->mathFilterOrder = o[QStringLiteral("order")].toInt(2);
-            c->mathWindow = o[QStringLiteral("window")].toInt(10);
-        }
+        const auto stored = stored_.constFind(c->storageKey);
+        if (stored != stored_.constEnd())
+            applyJson(*c, *stored);
     }
     Q_EMIT channelsChanged();
 }

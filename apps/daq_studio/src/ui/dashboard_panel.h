@@ -26,6 +26,8 @@
 #include "core/channel.h"
 
 class QLabel;
+class QMenu;
+class QToolButton;
 class QVBoxLayout;
 
 namespace daq_studio
@@ -54,6 +56,9 @@ public:
     virtual QString typeId() const = 0;
     virtual QString typeName() const = 0;
     virtual void refresh() = 0;  // called about 20 times per second while the page is visible
+    virtual QString learnTopic() const = 0;  // topic of the "explain" command
+    virtual void fillMenu(QMenu& menu, const QPoint& pos);          // context menu entries, pos in panel coordinates
+    virtual ChannelPtr channelAt(const QPoint&) const { return nullptr; }  // channel under the mouse, when there is one
     virtual void configure();    // default: choose channels
     virtual QJsonObject save() const;
     virtual void load(const QJsonObject& json);
@@ -67,6 +72,7 @@ public:
 
 Q_SIGNALS:
     void removeRequested(DashboardPanel* panel);
+    void explainRequested(DashboardPanel* panel);
 
 protected:
     virtual void channelsChanged() {}
@@ -75,8 +81,13 @@ protected:
     AppContext ctx_;
 
 private:
+    void updateIcons();
+
     QStringList channelIds_;
     QLabel* titleLabel_ = nullptr;
+    QToolButton* explainButton_ = nullptr;
+    QToolButton* configButton_ = nullptr;
+    QToolButton* closeButton_ = nullptr;
     QVBoxLayout* bodyLayout_ = nullptr;
 };
 

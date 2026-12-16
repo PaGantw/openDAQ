@@ -40,6 +40,7 @@ struct AcquisitionEngine::ReaderState
     bool haveLast = false;
     int64_t lastTick = 0;    // after adding tickShift
     int64_t tickShift = 0;   // keeps time non-decreasing when the device clock jumps back
+    int64_t step = 0;        // ticks between two samples, 0 = not a linear time axis (gaps cannot be detected)
     uint64_t counted = 0;
     double rate = 0.0;
 };
@@ -67,6 +68,22 @@ double readResolution(const daq::SignalPtr& signal)
     {
     }
     return 1.0;
+}
+
+// Ticks between two samples of a linear time axis, 0 when the time axis is not linear.
+int64_t readStep(const daq::SignalPtr& signal)
+{
+    try
+    {
+        const auto descriptor = signal.getDomainSignal().getDescriptor();
+        const auto rule = descriptor.getRule();
+        if (rule.assigned() && rule.getType() == daq::DataRuleType::Linear)
+            return static_cast<int64_t>(rule.getParameters().get("delta"));
+    }
+    catch (...)
+    {
+    }
+    return 0;
 }
 
 }  // namespace
@@ -120,6 +137,7 @@ QString AcquisitionEngine::start(const std::vector<ChannelPtr>& deviceChannels)
             continue;
         try
         {
+            // [learn:create-reader]
             auto state = std::make_shared<ReaderState>();
             state->channel = channel;
             state->reader = daq::StreamReaderBuilder()
@@ -129,6 +147,8 @@ QString AcquisitionEngine::start(const std::vector<ChannelPtr>& deviceChannels)
                                 .setSkipEvents(true)
                                 .build();
             state->resolution = readResolution(channel->signal);
+            state->step = readStep(channel->signal);
+            // [/learn:create-reader]
             // "/openDAQDevice/Dev/<device>/..." identifies the device
             const QString device = channel->id.section(QLatin1Char('/'), 0, 3);
             for (const auto& other : readers)
@@ -137,6 +157,8 @@ QString AcquisitionEngine::start(const std::vector<ChannelPtr>& deviceChannels)
             if (!state->origin)
                 state->origin = std::make_shared<ReaderState::TimeOrigin>();
             channel->buffer->clear();
+            channel->gapCount = 0;
+            channel->lostSamples = 0;
             readers.push_back(state);
         }
         catch (const std::exception& e)
@@ -191,6 +213,7 @@ void AcquisitionEngine::run(std::vector<std::shared_ptr<ReaderState>> readers)
         {
             try
             {
+                // [learn:read-loop]
                 // Do not check getAvailableCount() first: it stays 0 while a domain gap event is at the
                 // front of the queue, and only a read call removes that event.
                 while (!stopRequested_)
@@ -202,6 +225,7 @@ void AcquisitionEngine::run(std::vector<std::shared_ptr<ReaderState>> readers)
                         // The signal descriptor changed in an incompatible way; continue with a new reader.
                         state->reader = daq::StreamReaderFromExisting(state->reader, daq::SampleType::Float64, daq::SampleType::Int64);
                         state->resolution = readResolution(state->channel->signal);
+                        state->step = readStep(state->channel->signal);
                     }
                     if (count == 0)
                     {
@@ -228,6 +252,19 @@ void AcquisitionEngine::run(std::vector<std::shared_ptr<ReaderState>> readers)
                         // Samples from before the common start of the device's channels are dropped.
                         if (tick < origin.tick)
                             continue;
+                        // [learn:find-gaps]
+                        if (state->haveLast && state->step > 0)
+                        {
+                            const int64_t missing = (tick - state->lastTick) / state->step - 1;
+                            if (missing > 0)
+                            {
+                                state->channel->gapCount += 1;
+                                state->channel->lostSamples += static_cast<uint64_t>(missing);
+                                state->channel->buffer->addGap(static_cast<double>(state->lastTick - origin.tick) * state->resolution,
+                                                               static_cast<double>(tick - origin.tick) * state->resolution);
+                            }
+                        }
+                        // [/learn:find-gaps]
                         state->haveLast = true;
                         state->lastTick = tick;
                         times[kept] = static_cast<double>(tick - origin.tick) * state->resolution;
@@ -237,6 +274,7 @@ void AcquisitionEngine::run(std::vector<std::shared_ptr<ReaderState>> readers)
                     publish(state->channel, times.data(), values.data(), kept);
                     state->counted += count;
                 }
+                // [/learn:read-loop]
             }
             catch (const std::exception& e)
             {

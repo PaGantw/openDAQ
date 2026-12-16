@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <QElapsedTimer>
+
 #include "ui/dashboard_panel.h"
 
 class QComboBox;
@@ -36,7 +38,10 @@ class YtPanel : public DashboardPanel
 public:
     explicit YtPanel(const AppContext& context, QWidget* parent = nullptr);
     QString typeId() const override { return QStringLiteral("yt"); }
-    QString typeName() const override { return tr("Y-t 波形圖"); }
+    QString typeName() const override { return tr("波形圖"); }
+    QString learnTopic() const override { return QStringLiteral("plot"); }
+    void fillMenu(QMenu& menu, const QPoint& pos) override;
+    ChannelPtr channelAt(const QPoint& pos) const override;
     void refresh() override;
     QJsonObject save() const override;
     void load(const QJsonObject& json) override;
@@ -56,6 +61,28 @@ private:
     bool dirty_ = true;
 };
 
+// One value on the numeric panel: the number is drawn as large as the tile allows.
+class ValueTile : public QFrame
+{
+    Q_OBJECT
+
+public:
+    explicit ValueTile(ChannelPtr channel, QWidget* parent = nullptr);
+    void refresh();
+    const ChannelPtr& channel() const { return channel_; }
+    QSize sizeHint() const override { return {240, 120}; }
+    QSize minimumSizeHint() const override { return {170, 92}; }
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    ChannelPtr channel_;
+    QString value_;
+    QString detail_;
+    bool overLimit_ = false;
+};
+
 class NumericPanel : public DashboardPanel
 {
     Q_OBJECT
@@ -64,24 +91,24 @@ public:
     explicit NumericPanel(const AppContext& context, QWidget* parent = nullptr);
     QString typeId() const override { return QStringLiteral("numeric"); }
     QString typeName() const override { return tr("數值顯示"); }
+    QString learnTopic() const override { return QStringLiteral("numeric"); }
     void refresh() override;
+    ChannelPtr channelAt(const QPoint& pos) const override;
 
 protected:
     void channelsChanged() override { dirty_ = true; }
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
-    struct Tile
-    {
-        ChannelPtr channel;
-        QLabel* name = nullptr;
-        QLabel* value = nullptr;
-        QLabel* detail = nullptr;
-    };
     void rebuild();
+    void relayout();
 
     QWidget* body_ = nullptr;
     QGridLayout* grid_ = nullptr;
-    std::vector<Tile> tiles_;
+    QLabel* empty_ = nullptr;
+    std::vector<ValueTile*> tiles_;
+    QElapsedTimer sinceRefresh_;
+    int columns_ = 0;
     bool dirty_ = true;
 };
 
