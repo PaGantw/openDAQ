@@ -21,7 +21,8 @@ DashboardPage::DashboardPage(const AppContext& context, QWidget* parent)
     scroll->setFrameShape(QFrame::NoFrame);
     content_ = new QWidget(scroll);
     grid_ = new QGridLayout(content_);
-    grid_->setContentsMargins(4, 4, 4, 4);
+    grid_->setContentsMargins(2, 8, 2, 2);
+    grid_->setSpacing(8);
     scroll->setWidget(content_);
     outer->addWidget(scroll);
 }
@@ -33,8 +34,10 @@ DashboardPanel* DashboardPage::addPanel(const QString& typeId)
         return nullptr;
     auto* raw = panel.release();
     raw->setParent(content_);
-    raw->setMinimumHeight(raw->typeId() == QLatin1String("numeric") ? 140 : 280);
+    if (raw->typeId() == QLatin1String("yt"))
+        raw->setMinimumHeight(260);
     connect(raw, &DashboardPanel::removeRequested, this, &DashboardPage::removePanel);
+    connect(raw, &DashboardPanel::explainRequested, this, &DashboardPage::explainRequested);
     panels_.push_back(raw);
     relayout();
     return raw;
@@ -64,9 +67,16 @@ void DashboardPage::relayout()
         panel->show();
         ++index;
     }
+    // Plots get more height than numeric panels
     const int rows = static_cast<int>((panels_.size() + columns_ - 1) / columns_);
-    for (int r = 0; r < rows; ++r)
-        grid_->setRowStretch(r, 1);
+    for (int r = 0; r < std::max(rows, grid_->rowCount()); ++r)
+    {
+        int stretch = r < rows ? 2 : 0;
+        for (int i = r * columns_; i < std::min<int>((r + 1) * columns_, static_cast<int>(panels_.size())); ++i)
+            if (panels_[i]->typeId() == QLatin1String("yt"))
+                stretch = 5;
+        grid_->setRowStretch(r, stretch);
+    }
 }
 
 void DashboardPage::refresh()

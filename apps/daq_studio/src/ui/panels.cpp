@@ -5,12 +5,16 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
+#include <QPainter>
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/channel_registry.h"
+#include "ui/theme.h"
 #include "ui/yt_plot_widget.h"
 
 namespace daq_studio
@@ -25,6 +29,11 @@ QString fmt(double v)
     if (a != 0 && (a >= 1e6 || a < 1e-3))
         return QString::number(v, 'g', 5);
     return QString::number(v, 'f', a >= 1000 ? 1 : (a >= 100 ? 2 : (a >= 10 ? 3 : 4)));
+}
+
+QString cursorHint()
+{
+    return QObject::tr("點一下放游標 A，Shift＋點一下放游標 B。滾輪改時間範圍，暫停後可以拖曳。右鍵有更多功能。");
 }
 
 }  // namespace
@@ -53,6 +62,7 @@ YtPanel::YtPanel(const AppContext& context, QWidget* parent)
     bar->addWidget(lanes_);
     pauseButton_ = new QPushButton(tr("暫停畫面"), body);
     pauseButton_->setCheckable(true);
+    pauseButton_->setToolTip(tr("暫停只停止畫面更新，資料仍會繼續擷取"));
     bar->addWidget(pauseButton_);
     auto* clearCursors = new QPushButton(tr("清除游標"), body);
     bar->addWidget(clearCursors);
@@ -63,8 +73,9 @@ YtPanel::YtPanel(const AppContext& context, QWidget* parent)
     layout->addWidget(plot_, 1);
     info_ = new QLabel(body);
     info_->setTextFormat(Qt::PlainText);
-    info_->setStyleSheet(QStringLiteral("color: gray;"));
-    info_->setText(tr("左鍵點擊設定游標 A，右鍵設定游標 B；暫停後可拖曳平移、滾輪縮放。"));
+    info_->setProperty("muted", true);
+    info_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // may be cut off, must not widen the panel
+    info_->setText(cursorHint());
     layout->addWidget(info_);
     setBody(body);
 
@@ -83,6 +94,29 @@ YtPanel::YtPanel(const AppContext& context, QWidget* parent)
     plot_->setWindowSeconds(10.0);
 }
 
+ChannelPtr YtPanel::channelAt(const QPoint& pos) const
+{
+    return plot_->channelAt(plot_->mapFrom(this, pos));
+}
+
+void YtPanel::fillMenu(QMenu& menu, const QPoint& pos)
+{
+    const double x = plot_->mapFrom(this, pos).x();
+    menu.addAction(tr("在這裡放游標 A"), this, [this, x] { plot_->placeCursor(false, x); });
+    menu.addAction(tr("在這裡放游標 B"), this, [this, x] { plot_->placeCursor(true, x); });
+    menu.addAction(tr("清除游標"), plot_, &YtPlotWidget::clearCursors)->setEnabled(plot_->hasCursorA() || plot_->hasCursorB());
+    menu.addSeparator();
+    menu.addAction(pauseButton_->isChecked() ? tr("繼續即時顯示") : tr("暫停畫面"), pauseButton_, &QPushButton::toggle);
+    menu.addAction(tr("顯示全部資料"), this,
+                   [this]
+                   {
+                       pauseButton_->setChecked(true);
+                       plot_->fitToData();
+                   });
+    menu.addSeparator();
+    DashboardPanel::fillMenu(menu, pos);
+}
+
 void YtPanel::syncChannels()
 {
     const auto list = channels();
@@ -98,8 +132,6 @@ void YtPanel::refresh()
     if (channelIds().isEmpty())
     {
         const auto list = channels();
-        static thread_local size_t lastCount = 0;
-        (void)lastCount;
         plot_->setChannels(list);
     }
     plot_->update();
@@ -113,7 +145,7 @@ void YtPanel::updateCursorInfo()
     const bool a = plot_->hasCursorA(), b = plot_->hasCursorB();
     if (!a && !b)
     {
-        info_->setText(tr("左鍵點擊設定游標 A，右鍵設定游標 B；暫停後可拖曳平移、滾輪縮放。"));
+        info_->setText(cursorHint());
         return;
     }
     QString head;
@@ -131,7 +163,7 @@ void YtPanel::updateCursorInfo()
     lines << head;
     for (const auto& c : channels())
     {
-        QString line = QStringLiteral("%1 [%2]:").arg(c->name, c->unit);
+        QString line = (c->unit.isEmpty() ? c->name : QStringLiteral("%1 [%2]").arg(c->name, c->unit)) + QLatin1Char(':');
         double va = 0, vb = 0;
         const bool okA = a && c->buffer->valueAt(plot_->cursorA(), va);
         const bool okB = b && c->buffer->valueAt(plot_->cursorB(), vb);
@@ -170,6 +202,104 @@ void YtPanel::load(const QJsonObject& json)
     lanes_->setChecked(json[QStringLiteral("lanes")].toBool(true));
 }
 
+// -------------------------------------------------------------- ValueTile
+
+ValueTile::ValueTile(ChannelPtr channel, QWidget* parent)
+    : QFrame(parent)
+    , channel_(std::move(channel))
+    , value_(QStringLiteral("—"))
+{
+    setProperty("tile", true);
+    connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
+}
+
+// [learn:numeric-refresh]
+void ValueTile::refresh()
+{
+    double latestTime, latestValue;
+    if (!channel_->buffer->latest(latestTime, latestValue))
+    {
+        value_ = QStringLiteral("—");
+        detail_.clear();
+        overLimit_ = false;
+    }
+    else
+    {
+        const auto s = channel_->buffer->stats(latestTime - 1.0, latestTime);  // the last second
+        // Rounding errors around zero (1e-13) are shown as 0
+        if (std::fabs(latestValue) < s.peakToPeak * 1e-9)
+            latestValue = 0.0;
+        value_ = fmt(latestValue);
+        detail_ = tr("最小 %1   最大 %2   平均 %3").arg(fmt(s.min), fmt(s.max), fmt(s.mean));
+        overLimit_ = channel_->alarmEnabled && (s.min < channel_->alarmLow || s.max > channel_->alarmHigh);
+    }
+    update();
+}
+// [/learn:numeric-refresh]
+
+void ValueTile::paintEvent(QPaintEvent* event)
+{
+    QFrame::paintEvent(event);
+    const auto& colors = Theme::colors();
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QRectF area = QRectF(rect()).adjusted(14, 9, -12, -9);
+
+    // Color bar; the whole frame turns red when a limit is exceeded
+    p.setPen(Qt::NoPen);
+    p.setBrush(channel_->color);
+    p.drawRoundedRect(QRectF(5, 11, 3, height() - 22), 1.5, 1.5);
+    if (overLimit_)
+    {
+        p.setPen(QPen(colors.danger, 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 8, 8);
+    }
+
+    QFont nameFont = font();
+    nameFont.setPointSize(9);
+    nameFont.setBold(true);
+    p.setFont(nameFont);
+    const double nameHeight = p.fontMetrics().height();
+    p.setPen(colors.text);
+    const QString name = overLimit_ ? tr("%1（超出上下限）").arg(channel_->name) : channel_->name;
+    p.drawText(QRectF(area.left(), area.top(), area.width(), nameHeight), Qt::AlignLeft | Qt::AlignVCenter,
+               p.fontMetrics().elidedText(name, Qt::ElideRight, static_cast<int>(area.width())));
+
+    QFont detailFont = font();
+    detailFont.setPointSize(8);
+    p.setFont(detailFont);
+    const double detailHeight = p.fontMetrics().height();
+    p.setPen(colors.textMuted);
+    p.drawText(QRectF(area.left(), area.bottom() - detailHeight, area.width(), detailHeight), Qt::AlignLeft | Qt::AlignVCenter,
+               p.fontMetrics().elidedText(detail_, Qt::ElideRight, static_cast<int>(area.width())));
+
+    // Value and unit in the remaining space. The size is fitted to a text of fixed length, so it does not
+    // change with every new value.
+    const QRectF space(area.left(), area.top() + nameHeight, area.width(), area.height() - nameHeight - detailHeight);
+    QFont valueFont = font();
+    valueFont.setBold(true);
+    const QString widest = value_.size() > 8 ? value_ : QStringLiteral("-000.000");
+    const double unitWidth = channel_->unit.isEmpty() ? 0.0 : QFontMetricsF(nameFont).horizontalAdvance(channel_->unit) * 1.5 + 8;
+    valueFont.setPixelSize(100);
+    const double widthAt100 = QFontMetricsF(valueFont).horizontalAdvance(widest);
+    const double fit = std::min((space.height() - 2) / 1.2, 100.0 * (space.width() - unitWidth) / widthAt100);
+    valueFont.setPixelSize(static_cast<int>(std::clamp(fit, 12.0, 64.0)));
+    p.setFont(valueFont);
+    p.setPen(overLimit_ ? colors.danger : colors.text);
+    const double width = p.fontMetrics().horizontalAdvance(value_);
+    p.drawText(space, Qt::AlignLeft | Qt::AlignVCenter, value_);
+    if (!channel_->unit.isEmpty())
+    {
+        QFont unitFont = font();
+        unitFont.setPointSize(12);
+        p.setFont(unitFont);
+        p.setPen(colors.textMuted);
+        p.drawText(QRectF(space.left() + width + 8, space.top(), space.width() - width, space.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                   channel_->unit);
+    }
+}
+
 // ----------------------------------------------------------- NumericPanel
 
 NumericPanel::NumericPanel(const AppContext& context, QWidget* parent)
@@ -178,71 +308,80 @@ NumericPanel::NumericPanel(const AppContext& context, QWidget* parent)
     setTitle(typeName());
     body_ = new QWidget(this);
     grid_ = new QGridLayout(body_);
-    grid_->setContentsMargins(0, 0, 0, 0);
+    grid_->setContentsMargins(0, 2, 0, 0);
+    grid_->setSpacing(8);
+    empty_ = new QLabel(tr("沒有要顯示的通道"), body_);
+    empty_->setAlignment(Qt::AlignCenter);
+    empty_->setProperty("muted", true);
+    grid_->addWidget(empty_, 0, 0);
     setBody(body_);
 }
 
 void NumericPanel::rebuild()
 {
-    for (auto& t : tiles_)
-    {
-        delete t.name;
-        delete t.value;
-        delete t.detail;
-    }
+    for (auto* tile : tiles_)
+        delete tile;
     tiles_.clear();
-
-    const auto list = channels();
-    const int columns = list.size() <= 2 ? static_cast<int>(list.size()) : (list.size() <= 4 ? 2 : 3);
-    int index = 0;
-    for (const auto& c : list)
-    {
-        Tile t;
-        t.channel = c;
-        t.name = new QLabel(c->name, body_);
-        t.name->setAlignment(Qt::AlignCenter);
-        t.name->setStyleSheet(QStringLiteral("color: %1; font-weight: bold;").arg(c->color.name()));
-        t.value = new QLabel(QStringLiteral("—"), body_);
-        t.value->setAlignment(Qt::AlignCenter);
-        QFont f = t.value->font();
-        f.setPointSize(26);
-        f.setBold(true);
-        t.value->setFont(f);
-        t.detail = new QLabel(body_);
-        t.detail->setAlignment(Qt::AlignCenter);
-        t.detail->setStyleSheet(QStringLiteral("color: gray;"));
-        const int row = (index / std::max(1, columns)) * 3;
-        const int col = index % std::max(1, columns);
-        grid_->addWidget(t.name, row, col);
-        grid_->addWidget(t.value, row + 1, col);
-        grid_->addWidget(t.detail, row + 2, col);
-        tiles_.push_back(t);
-        ++index;
-    }
+    for (const auto& channel : channels())
+        tiles_.push_back(new ValueTile(channel, body_));
+    empty_->setVisible(tiles_.empty());
+    columns_ = 0;
+    relayout();
     dirty_ = false;
+}
+
+void NumericPanel::relayout()
+{
+    const int count = static_cast<int>(tiles_.size());
+    if (count == 0)
+        return;
+    // As many columns as fit, but no row with a single leftover tile (4 tiles: 4 or 2 columns, not 3)
+    int columns = std::clamp(body_->width() / 215, 1, count);
+    while (columns > 2 && count > columns && count % columns == 1)
+        --columns;
+    if (columns == columns_)
+        return;
+    const int oldRows = grid_->rowCount();
+    columns_ = columns;
+    for (int i = 0; i < count; ++i)
+        grid_->addWidget(tiles_[i], i / columns, i % columns);
+    for (int c = 0; c < grid_->columnCount(); ++c)
+        grid_->setColumnStretch(c, c < columns ? 1 : 0);
+    for (int r = 0; r < oldRows; ++r)
+        grid_->setRowStretch(r, 0);
+    for (auto* tile : tiles_)
+        tile->show();
+}
+
+void NumericPanel::resizeEvent(QResizeEvent* event)
+{
+    DashboardPanel::resizeEvent(event);
+    relayout();
+}
+
+ChannelPtr NumericPanel::channelAt(const QPoint& pos) const
+{
+    for (auto* tile : tiles_)
+        if (tile->rect().contains(tile->mapFrom(this, pos)))
+            return tile->channel();
+    return nullptr;
 }
 
 void NumericPanel::refresh()
 {
     const auto list = channels();
-    bool same = list.size() == tiles_.size();
+    bool same = !dirty_ && list.size() == tiles_.size();
     for (size_t i = 0; same && i < list.size(); ++i)
-        same = list[i] == tiles_[i].channel;
-    if (dirty_ || !same)
+        same = list[i] == tiles_[i]->channel();
+    if (!same)
         rebuild();
 
-    for (auto& t : tiles_)
-    {
-        double tl, v;
-        if (!t.channel->buffer->latest(tl, v))
-        {
-            t.value->setText(QStringLiteral("—"));
-            continue;
-        }
-        t.value->setText(fmt(v) + QStringLiteral(" ") + t.channel->unit);
-        const auto s = t.channel->buffer->stats(tl - 1.0, tl);
-        t.detail->setText(tr("近 1 秒  最小 %1  最大 %2  平均 %3").arg(fmt(s.min), fmt(s.max), fmt(s.mean)));
-    }
+    // Ten updates per second are enough to read a number
+    if (same && sinceRefresh_.isValid() && sinceRefresh_.elapsed() < 100)
+        return;
+    sinceRefresh_.start();
+    for (auto* tile : tiles_)
+        tile->refresh();
 }
 
 }  // namespace daq_studio

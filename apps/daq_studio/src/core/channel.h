@@ -39,7 +39,9 @@ struct Channel
     QString name;        // display name (user editable)
     QString deviceName;  // owning device, empty for math channels
     QString groupName;   // channel / function block that owns the signal
-    QString unit;
+    QString unit;        // display unit (user editable)
+    QString deviceUnit;  // unit reported by the device, empty when it reports none
+    QString storageKey;  // identifies the channel across sessions: connection string + signal path
     double sampleRate = 0.0;  // Hz, 0 = unknown
     bool isMath = false;
     QColor color;
@@ -63,10 +65,16 @@ struct Channel
     int mathFilterOrder = 2;
     int mathWindow = 10;             // moving average length
 
+    // Missing data in the current acquisition (written by the acquisition thread)
+    std::atomic<uint64_t> gapCount{0};
+    std::atomic<uint64_t> lostSamples{0};
+
     daq::SignalPtr signal;  // null for math channels
     std::shared_ptr<SampleBuffer> buffer = std::make_shared<SampleBuffer>();
 
+    // [learn:scaling]
     double apply(double raw) const { return scaleA.load() * raw + scaleB.load() - tare.load(); }
+    // [/learn:scaling]
 };
 
 using ChannelPtr = std::shared_ptr<Channel>;

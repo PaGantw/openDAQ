@@ -84,7 +84,8 @@ struct PropertyInfo
     QString type;  // "bool", "int", "float", "string", "enum", "other"
     QVariant value;
     QVariant minValue, maxValue;
-    QStringList choices;  // for "enum"
+    QStringList choices;        // for "enum"
+    QVariantList choiceValues;  // property value of each choice
     bool readOnly = false;
 };
 

@@ -36,6 +36,7 @@ void SampleBuffer::setCapacity(size_t capacity)
     v_.assign(cap_, 0.0);
     head_ = size_ = 0;
     total_ = 0;
+    gaps_.clear();
 }
 
 void SampleBuffer::clear()
@@ -43,6 +44,7 @@ void SampleBuffer::clear()
     std::lock_guard<std::mutex> lock(mutex_);
     head_ = size_ = 0;
     total_ = 0;
+    gaps_.clear();
 }
 
 void SampleBuffer::append(const double* t, const double* v, size_t n)
@@ -65,6 +67,25 @@ void SampleBuffer::append(const double* t, const double* v, size_t n)
         v_[pos] = v[i];
     }
     total_ += n;
+}
+
+void SampleBuffer::addGap(double t0, double t1)
+{
+    constexpr size_t kMaxGaps = 10000;
+    std::lock_guard<std::mutex> lock(mutex_);
+    gaps_.emplace_back(t0, t1);
+    if (gaps_.size() > kMaxGaps)
+        gaps_.pop_front();
+}
+
+std::vector<std::pair<double, double>> SampleBuffer::gaps(double tFrom, double tTo) const
+{
+    std::vector<std::pair<double, double>> result;
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& gap : gaps_)
+        if (gap.second >= tFrom && gap.first <= tTo)
+            result.push_back(gap);
+    return result;
 }
 
 size_t SampleBuffer::size() const
@@ -135,6 +156,7 @@ size_t SampleBuffer::lowerBound(double t) const
     return lo;
 }
 
+// [learn:envelope]
 bool SampleBuffer::envelope(double tFrom, double tTo, int bins, std::vector<double>& minV, std::vector<double>& maxV) const
 {
     const double inf = std::numeric_limits<double>::infinity();
@@ -171,6 +193,7 @@ bool SampleBuffer::envelope(double tFrom, double tTo, int bins, std::vector<doub
     }
     return true;
 }
+// [/learn:envelope]
 
 void SampleBuffer::copyRange(double tFrom, double tTo, std::vector<double>& t, std::vector<double>& v, size_t maxPoints) const
 {
@@ -193,6 +216,7 @@ void SampleBuffer::copyRange(double tFrom, double tTo, std::vector<double>& t, s
     }
 }
 
+// [learn:statistics]
 SampleBuffer::Stats SampleBuffer::stats(double tFrom, double tTo) const
 {
     Stats s;
@@ -218,5 +242,6 @@ SampleBuffer::Stats SampleBuffer::stats(double tFrom, double tTo) const
     s.peakToPeak = mx - mn;
     return s;
 }
+// [/learn:statistics]
 
 }  // namespace daq_studio

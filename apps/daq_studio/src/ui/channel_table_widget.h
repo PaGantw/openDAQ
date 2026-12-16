@@ -18,6 +18,9 @@
 
 #include <QWidget>
 
+#include "core/channel.h"
+
+class QMenu;
 class QTableWidget;
 class QTableWidgetItem;
 class QTimer;
@@ -34,6 +37,14 @@ class ChannelTableWidget : public QWidget
 
 public:
     explicit ChannelTableWidget(ChannelRegistry& registry, QWidget* parent = nullptr);
+
+    struct Hit
+    {
+        ChannelPtr channel;  // null when the mouse is not over a row
+        QString topic;       // help topic of the column
+    };
+    Hit hit(const QPoint& pos) const;
+    void fillMenu(QMenu& menu, const QPoint& pos);
 
 private Q_SLOTS:
     void rebuild();
@@ -55,8 +66,11 @@ private:
         ColAlarm,
         ColLow,
         ColHigh,
+        ColGaps,
         ColCount
     };
+
+    void chooseColor(const ChannelPtr& channel);
 
     ChannelRegistry& registry_;
     QTableWidget* table_ = nullptr;

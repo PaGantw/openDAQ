@@ -33,6 +33,10 @@ AddDeviceDialog::AddDeviceDialog(DaqSession& session, QWidget* parent)
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table_->setShowGrid(false);
+    table_->verticalHeader()->setVisible(false);
+    layout->setContentsMargins(18, 16, 18, 16);
+    layout->setSpacing(10);
     layout->addWidget(table_);
 
     refreshButton_ = new QPushButton(tr("重新掃描"), this);
@@ -44,6 +48,7 @@ AddDeviceDialog::AddDeviceDialog(DaqSession& session, QWidget* parent)
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     buttons->button(QDialogButtonBox::Ok)->setText(tr("連線"));
+    buttons->button(QDialogButtonBox::Ok)->setProperty("primary", true);
     buttons->button(QDialogButtonBox::Cancel)->setText(tr("取消"));
     layout->addWidget(buttons);
 

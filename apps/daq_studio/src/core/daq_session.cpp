@@ -332,6 +332,7 @@ QString DaqSession::sdkVersion()
     return QStringLiteral("%1.%2.%3").arg(major).arg(minor).arg(patch);
 }
 
+// [learn:discover]
 QVector<AvailableDeviceInfo> DaqSession::availableDevices()
 {
     QVector<AvailableDeviceInfo> result;
@@ -347,6 +348,7 @@ QVector<AvailableDeviceInfo> DaqSession::availableDevices()
     }
     return result;
 }
+// [/learn:discover]
 
 QString DaqSession::resolveConnectionString(const QString& connectionString)
 {
@@ -368,6 +370,7 @@ QString DaqSession::resolveConnectionString(const QString& connectionString)
     return match.captured(1) + match.captured(2) + QStringLiteral(":%1").arg(HttpPort) + path;
 }
 
+// [learn:add-device]
 daq::DevicePtr DaqSession::addDevice(const QString& connectionString)
 {
     const auto prefixEnd = connectionString.indexOf(QLatin1String("://"));
@@ -400,6 +403,7 @@ daq::DevicePtr DaqSession::addDevice(const QString& connectionString)
         throw std::runtime_error(e.what());
     }
 }
+// [/learn:add-device]
 
 // The LT client library keeps counting samples across subscriptions, while devices such as the HBK BMX60
 // restart at index 0 with every subscription. Time stamps are therefore wrong, by a different amount for
@@ -459,6 +463,7 @@ void DaqSession::removeAllDevices()
     }
 }
 
+// [learn:list-signals]
 QVector<DeviceSnapshot> DaqSession::devices() const
 {
     QVector<DeviceSnapshot> result;
@@ -525,6 +530,7 @@ QVector<DeviceSnapshot> DaqSession::devices() const
     }
     return result;
 }
+// [/learn:list-signals]
 
 QVector<PropertyInfo> DaqSession::properties(const QString& globalId) const
 {
@@ -561,17 +567,23 @@ QVector<PropertyInfo> DaqSession::properties(const QString& globalId) const
             const auto selection = property.getSelectionValues();
             if (selection.assigned() && p.type != QLatin1String("other"))
             {
-                // Selection properties: the value is an index into the list of choices.
+                // Selection properties: the value is the index in the list, or the key in the dictionary.
                 p.type = QStringLiteral("enum");
                 if (selection.supportsInterface<daq::IList>())
                 {
                     for (const auto& item : daq::ListPtr<daq::IBaseObject>(selection))
+                    {
+                        p.choiceValues << QVariant::fromValue<qlonglong>(p.choices.size());
                         p.choices << toQString(daq::StringPtr::Borrow(item.toString()));
+                    }
                 }
                 else if (selection.supportsInterface<daq::IDict>())
                 {
-                    for (const auto& item : daq::DictPtr<daq::IBaseObject, daq::IBaseObject>(selection).getValueList())
-                        p.choices << toQString(daq::StringPtr::Borrow(item.toString()));
+                    for (const auto& item : daq::DictPtr<daq::IInteger, daq::IBaseObject>(selection))
+                    {
+                        p.choiceValues << QVariant::fromValue<qlonglong>(static_cast<daq::Int>(item.first));
+                        p.choices << toQString(daq::StringPtr::Borrow(item.second.toString()));
+                    }
                 }
                 p.value = toVariant(component.getPropertyValue(property.getName()), QStringLiteral("int"));
             }
@@ -589,6 +601,7 @@ QVector<PropertyInfo> DaqSession::properties(const QString& globalId) const
     return result;
 }
 
+// [learn:set-property]
 QString DaqSession::setProperty(const QString& globalId, const QString& name, const QVariant& value)
 {
     try
@@ -619,5 +632,6 @@ QString DaqSession::setProperty(const QString& globalId, const QString& name, co
         return QString::fromLocal8Bit(e.what());
     }
 }
+// [/learn:set-property]
 
 }  // namespace daq_studio

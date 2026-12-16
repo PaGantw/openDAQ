@@ -45,6 +45,9 @@ public:
     QJsonObject save() const;
     void load(const QJsonObject& json);
 
+Q_SIGNALS:
+    void explainRequested(DashboardPanel* panel);
+
 private:
     void relayout();
     void removePanel(DashboardPanel* panel);

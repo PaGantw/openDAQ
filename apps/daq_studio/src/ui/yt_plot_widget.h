@@ -27,7 +27,7 @@ namespace daq_studio
 
 // Time plot (Y over t) for several channels. Live mode follows the newest sample; static mode shows a fixed
 // time range that can be zoomed (mouse wheel) and panned (drag). Two vertical cursors can be placed with
-// left click (A) and right click (B).
+// left click (A) and Shift + left click (B); the context menu is left to the owner of the plot.
 class YtPlotWidget : public QWidget
 {
     Q_OBJECT
@@ -58,6 +58,8 @@ public:
     double cursorA() const { return cursorA_; }
     double cursorB() const { return cursorB_; }
     void clearCursors();
+    ChannelPtr channelAt(const QPointF& pos) const;  // null when the channels share one graph
+    void placeCursor(bool second, double x);  // x in widget coordinates; second = cursor B
     double viewStart() const { return viewStart_; }
     double viewEnd() const { return viewStart_ + viewSpan_; }
 

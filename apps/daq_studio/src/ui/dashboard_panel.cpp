@@ -3,11 +3,13 @@
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QLabel>
+#include <QMenu>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include "core/channel_registry.h"
 #include "ui/channel_select_dialog.h"
+#include "ui/theme.h"
 
 namespace daq_studio
 {
@@ -16,35 +18,53 @@ DashboardPanel::DashboardPanel(const AppContext& context, QWidget* parent)
     : QFrame(parent)
     , ctx_(context)
 {
-    setFrameShape(QFrame::StyledPanel);
+    setProperty("card", true);
     auto* outer = new QVBoxLayout(this);
-    outer->setContentsMargins(4, 2, 4, 4);
-    outer->setSpacing(2);
+    outer->setContentsMargins(12, 8, 10, 10);
+    outer->setSpacing(6);
 
     auto* header = new QHBoxLayout();
+    header->setSpacing(2);
     titleLabel_ = new QLabel(this);
-    QFont f = titleLabel_->font();
-    f.setBold(true);
-    titleLabel_->setFont(f);
+    titleLabel_->setProperty("cardTitle", true);
     header->addWidget(titleLabel_, 1);
-    auto* configButton = new QToolButton(this);
-    configButton->setText(QStringLiteral("⚙"));
-    configButton->setToolTip(tr("設定"));
-    configButton->setAutoRaise(true);
-    auto* closeButton = new QToolButton(this);
-    closeButton->setText(QStringLiteral("✕"));
-    closeButton->setToolTip(tr("移除此面板"));
-    closeButton->setAutoRaise(true);
-    header->addWidget(configButton);
-    header->addWidget(closeButton);
+    const auto addButton = [&](const QString& toolTip)
+    {
+        auto* button = new QToolButton(this);
+        button->setToolTip(toolTip);
+        button->setAccessibleName(toolTip);
+        button->setIconSize({16, 16});
+        header->addWidget(button);
+        return button;
+    };
+    explainButton_ = addButton(tr("說明：這個面板的程式怎麼寫"));
+    configButton_ = addButton(tr("選擇通道"));
+    closeButton_ = addButton(tr("移除這個面板"));
     outer->addLayout(header);
 
     bodyLayout_ = new QVBoxLayout();
     bodyLayout_->setContentsMargins(0, 0, 0, 0);
     outer->addLayout(bodyLayout_, 1);
 
-    connect(configButton, &QToolButton::clicked, this, [this] { configure(); });
-    connect(closeButton, &QToolButton::clicked, this, [this] { Q_EMIT removeRequested(this); });
+    connect(explainButton_, &QToolButton::clicked, this, [this] { Q_EMIT explainRequested(this); });
+    connect(configButton_, &QToolButton::clicked, this, [this] { configure(); });
+    connect(closeButton_, &QToolButton::clicked, this, [this] { Q_EMIT removeRequested(this); });
+    connect(&Theme::instance(), &Theme::changed, this, &DashboardPanel::updateIcons);
+    updateIcons();
+}
+
+void DashboardPanel::updateIcons()
+{
+    const QColor color = Theme::colors().textMuted;
+    explainButton_->setIcon(Theme::icon(QStringLiteral("code"), color));
+    configButton_->setIcon(Theme::icon(QStringLiteral("settings"), color));
+    closeButton_->setIcon(Theme::icon(QStringLiteral("close"), color));
+}
+
+void DashboardPanel::fillMenu(QMenu& menu, const QPoint&)
+{
+    menu.addAction(Theme::icon(QStringLiteral("settings")), tr("選擇通道…"), this, [this] { configure(); });
+    menu.addAction(Theme::icon(QStringLiteral("close")), tr("移除面板"), this, [this] { Q_EMIT removeRequested(this); });
 }
 
 void DashboardPanel::setTitle(const QString& title)

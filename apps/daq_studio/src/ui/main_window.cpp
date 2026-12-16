@@ -3,28 +3,38 @@
 #include <QApplication>
 #include <QDateTime>
 #include <QDockWidget>
+#include <QGridLayout>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSettings>
+#include <QShortcut>
+#include <QStackedWidget>
 #include <QStatusBar>
-#include <QMenu>
 #include <QTabWidget>
-#include <QTableWidget>
 #include <QTimer>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <QVBoxLayout>
 
 #include <exception>
 
 #include "core/acquisition_engine.h"
 #include "core/channel_registry.h"
 #include "core/daq_session.h"
+#include "ui/add_device_dialog.h"
 #include "ui/channel_table_widget.h"
 #include "ui/dashboard_page.h"
+#include "ui/learn_controller.h"
+#include "ui/learn_panel.h"
 #include "ui/panels.h"
-#include "ui/add_device_dialog.h"
+#include "ui/property_panel.h"
+#include "ui/theme.h"
 
 namespace daq_studio
 {
@@ -39,6 +49,9 @@ enum ItemRole
     PropertiesRole                // QVariantList of {name, value} pairs
 };
 
+// Changes when the docks change, so that an old saved layout is not applied.
+constexpr int kLayoutVersion = 1;
+
 QVariantList pairs(std::initializer_list<std::pair<QString, QString>> list)
 {
     QVariantList result;
@@ -47,31 +60,33 @@ QVariantList pairs(std::initializer_list<std::pair<QString, QString>> list)
     return result;
 }
 
+QString rateText(double hz)
+{
+    return hz >= 1000 ? QStringLiteral("%1 kS/s").arg(hz / 1000, 0, 'f', 1) : QStringLiteral("%1 S/s").arg(hz, 0, 'f', 0);
+}
+
 }  // namespace
 
 MainWindow::MainWindow(const QString& modulePath, QWidget* parent)
     : QMainWindow(parent)
 {
     setWindowTitle(tr("DAQ Studio %1").arg(QApplication::applicationVersion()));
-    resize(1200, 760);
+    resize(1440, 900);
+    setDockOptions(AnimatedDocks | AllowTabbedDocks | AllowNestedDocks);
 
     registry_ = std::make_unique<ChannelRegistry>();
     engine_ = std::make_unique<AcquisitionEngine>();
-    tabs_ = new QTabWidget(this);
-    tabs_->setTabsClosable(false);
-    setCentralWidget(tabs_);
+    learnController_ = new LearnController(this);
+    const QSettings settings;
+    registry_->loadSettings(settings.value(QStringLiteral("channels")).toByteArray());
 
-    properties_ = new QTableWidget(0, 2, this);
-    properties_->setHorizontalHeaderLabels({tr("屬性"), tr("值")});
-    properties_->horizontalHeader()->setStretchLastSection(true);
-    properties_->verticalHeader()->setVisible(false);
-    properties_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tabs_ = new QTabWidget(this);
+    tabs_->setDocumentMode(true);
+    tabs_->setTabBarAutoHide(true);
 
     createDocks();
     createActions();
-
-    statusLabel_ = new QLabel(this);
-    statusBar()->addPermanentWidget(statusLabel_);
+    createStatusBar();
 
     log(tr("openDAQ SDK %1，模組路徑：%2").arg(DaqSession::sdkVersion(), modulePath));
     try
@@ -79,13 +94,21 @@ MainWindow::MainWindow(const QString& modulePath, QWidget* parent)
         session_ = std::make_unique<DaqSession>(modulePath);
         for (const auto& line : session_->moduleDiagnostics())
             log(line);
-        log(tr("openDAQ instance 已建立。使用「裝置 > 新增裝置」連線，或「加入模擬裝置」測試。"));
+        log(tr("openDAQ instance 已建立。"));
     }
     catch (const std::exception& e)
     {
         log(tr("錯誤：無法建立 openDAQ instance：%1").arg(QString::fromLocal8Bit(e.what())));
         QMessageBox::critical(this, tr("openDAQ 初始化失敗"), QString::fromLocal8Bit(e.what()));
     }
+    properties_->setSession(session_.get());
+
+    pages_ = new QStackedWidget(this);
+    welcome_ = createWelcomePage();
+    pages_->addWidget(welcome_);
+    pages_->addWidget(tabs_);
+    setCentralWidget(pages_);
+
     AppContext ctx{registry_.get(), engine_.get(), session_.get()};
     auto* live = new DashboardPage(ctx, tabs_);
     live->setColumns(1);
@@ -95,8 +118,30 @@ MainWindow::MainWindow(const QString& modulePath, QWidget* parent)
 
     connect(registry_.get(), &ChannelRegistry::channelsChanged, this, &MainWindow::restartIfRunning);
     connect(engine_.get(), &AcquisitionEngine::errorOccurred, this, [this](const QString& m) { log(tr("擷取錯誤：%1").arg(m)); });
-    connect(engine_.get(), &AcquisitionEngine::stopped, this, [this]() { startAction_->setEnabled(true); stopAction_->setEnabled(false); });
-    connect(engine_.get(), &AcquisitionEngine::started, this, [this]() { startAction_->setEnabled(false); stopAction_->setEnabled(true); });
+    connect(engine_.get(), &AcquisitionEngine::stopped, this, &MainWindow::updateStatus);
+    connect(engine_.get(), &AcquisitionEngine::started, this, &MainWindow::updateStatus);
+
+    // Channel settings are stored shortly after the last change
+    saveTimer_ = new QTimer(this);
+    saveTimer_->setSingleShot(true);
+    saveTimer_->setInterval(1000);
+    connect(saveTimer_, &QTimer::timeout, this, &MainWindow::saveSettings);
+    connect(registry_.get(), &ChannelRegistry::channelsChanged, saveTimer_, qOverload<>(&QTimer::start));
+    connect(registry_.get(), &ChannelRegistry::settingsChanged, saveTimer_, qOverload<>(&QTimer::start));
+
+    registerHelp();
+    attachPanelHelp(live);
+    connect(live, &DashboardPage::explainRequested, this,
+            [this](DashboardPanel* panel)
+            {
+                const auto channels = panel->channels();
+                explain(panel->learnTopic(), channels.empty() ? LearnValues() : valuesForChannel(channels.front()->id));
+            });
+    connect(&Theme::instance(), &Theme::changed, this, &MainWindow::updateIcons);
+    updateIcons();
+
+    restoreGeometry(settings.value(QStringLiteral("geometry")).toByteArray());
+    restoreState(settings.value(QStringLiteral("windowState")).toByteArray(), kLayoutVersion);
 
     timer_ = new QTimer(this);
     connect(timer_, &QTimer::timeout, this, &MainWindow::tick);
@@ -106,21 +151,57 @@ MainWindow::MainWindow(const QString& modulePath, QWidget* parent)
 
 MainWindow::~MainWindow()
 {
-    if (engine_)
-        engine_->stop();
+    // The panels use the registry, engine and session, which are destroyed before the child widgets
+    timer_->stop();
+    engine_->disconnect(this);
+    registry_->disconnect();
+    engine_->stop();
+    delete takeCentralWidget();
+    delete channelDock_;
+    delete propertyDock_;
+    delete learnDock_;
+}
+
+void MainWindow::closeEvent(QCloseEvent* event)
+{
+    saveSettings();
+    QSettings settings;
+    settings.setValue(QStringLiteral("geometry"), saveGeometry());
+    settings.setValue(QStringLiteral("windowState"), saveState(kLayoutVersion));
+    QMainWindow::closeEvent(event);
+}
+
+void MainWindow::saveSettings()
+{
+    QSettings().setValue(QStringLiteral("channels"), registry_->saveSettings());
 }
 
 void MainWindow::tick()
 {
-    if (auto* page = qobject_cast<DashboardPage*>(tabs_->currentWidget()))
+    if (auto* page = qobject_cast<DashboardPage*>(tabs_->currentWidget()); page && pages_->currentWidget() == tabs_)
         page->refresh();
-    if (engine_->running())
+    if (engine_->running() && (!sinceStatus_.isValid() || sinceStatus_.elapsed() > 500))
     {
-        QStringList rates;
-        for (const auto& c : registry_->deviceChannels())
-            rates << QStringLiteral("%1: %2 S/s").arg(c->name).arg(engine_->measuredRate(c->id), 0, 'f', 0);
-        statusLabel_->setText(tr("擷取中 ｜ ") + rates.join(QStringLiteral("  ")));
+        updateStatus();
+        reportGaps();
+        sinceStatus_.start();
     }
+}
+
+void MainWindow::reportGaps()
+{
+    quint64 gaps = 0, lost = 0;
+    for (const auto& c : registry_->channels())
+    {
+        gaps += c->gapCount;
+        lost += c->lostSamples;
+    }
+    // At most one line every ten seconds, a bad connection would fill the log otherwise
+    if (gaps <= loggedGaps_ || (sinceGapLog_.isValid() && sinceGapLog_.elapsed() < 10000))
+        return;
+    log(tr("資料有缺漏：目前共 %1 次、%2 筆（所有通道合計）。波形圖上的橘色標記就是缺漏的位置。").arg(gaps).arg(lost));
+    loggedGaps_ = gaps;
+    sinceGapLog_.start();
 }
 
 void MainWindow::toggleAcquisition()
@@ -138,6 +219,8 @@ void MainWindow::toggleAcquisition()
         log(tr("沒有可擷取的通道：請先連線裝置，並在下方通道表勾選要顯示的通道。"));
         return;
     }
+    loggedGaps_ = 0;
+    sinceGapLog_.invalidate();
     const QString error = engine_->start(channels);
     if (!error.isEmpty())
         log(tr("無法開始擷取：%1").arg(error));
@@ -170,44 +253,64 @@ void MainWindow::restartIfRunning()
 void MainWindow::addPanelToCurrentPage(const QString& typeId)
 {
     if (auto* page = qobject_cast<DashboardPage*>(tabs_->currentWidget()))
+    {
         page->addPanel(typeId);
+        attachPanelHelp(page);
+    }
 }
+
+// ------------------------------------------------------------- window parts
 
 void MainWindow::createDocks()
 {
+    const auto addDock = [this](const QString& title, const char* name, QWidget* widget, Qt::DockWidgetArea area)
+    {
+        auto* dock = new QDockWidget(title, this);
+        dock->setObjectName(QString::fromLatin1(name));
+        dock->setWidget(widget);
+        addDockWidget(area, dock);
+        return dock;
+    };
+
     tree_ = new QTreeWidget(this);
-    tree_->setHeaderLabels({tr("名稱"), tr("說明")});
+    tree_->setHeaderLabels({tr("名稱"), tr("資訊")});
+    tree_->setMinimumWidth(200);
     tree_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     connect(tree_, &QTreeWidget::itemSelectionChanged, this, &MainWindow::showSelectedProperties);
+    deviceDock_ = addDock(tr("裝置與通道"), "deviceDock", tree_, Qt::LeftDockWidgetArea);
 
-    auto* treeDock = new QDockWidget(tr("裝置與通道"), this);
-    treeDock->setObjectName(QStringLiteral("deviceDock"));
-    treeDock->setWidget(tree_);
-    addDockWidget(Qt::LeftDockWidgetArea, treeDock);
+    properties_ = new PropertyPanel(this);
+    connect(properties_, &PropertyPanel::message, this, &MainWindow::log);
+    propertyDock_ = addDock(tr("屬性"), "propDock", properties_, Qt::LeftDockWidgetArea);
 
+    channelTable_ = new ChannelTableWidget(*registry_, this);
+    channelDock_ = addDock(tr("通道表"), "channelDock", channelTable_, Qt::BottomDockWidgetArea);
     log_ = new QPlainTextEdit(this);
     log_->setReadOnly(true);
     log_->setMaximumBlockCount(5000);
+    logDock_ = addDock(tr("訊息紀錄"), "logDock", log_, Qt::BottomDockWidgetArea);
+    tabifyDockWidget(channelDock_, logDock_);
+    channelDock_->raise();
 
-    auto* logDock = new QDockWidget(tr("訊息紀錄"), this);
-    logDock->setObjectName(QStringLiteral("logDock"));
-    logDock->setWidget(log_);
-    addDockWidget(Qt::BottomDockWidgetArea, logDock);
+    learnPanel_ = new LearnPanel(this);
+    learnPanel_->setConnections(
+        [this]
+        {
+            QStringList connections;
+            if (session_)
+                for (const auto& device : session_->devices())
+                    connections << device.connectionString;
+            return connections;
+        });
+    learnDock_ = addDock(tr("程式說明"), "learnDock", learnPanel_, Qt::RightDockWidgetArea);
+    learnDock_->hide();
 
-    auto* tableDock = new QDockWidget(tr("通道表"), this);
-    tableDock->setObjectName(QStringLiteral("channelDock"));
-    tableDock->setWidget(new ChannelTableWidget(*registry_, this));
-    addDockWidget(Qt::BottomDockWidgetArea, tableDock);
-    tabifyDockWidget(tableDock, logDock);
-    tableDock->raise();
-
-    auto* propDock = new QDockWidget(tr("屬性"), this);
-    propDock->setObjectName(QStringLiteral("propDock"));
-    propDock->setWidget(properties_);
-    addDockWidget(Qt::RightDockWidgetArea, propDock);
-
-    resizeDocks({treeDock, propDock}, {300, 300}, Qt::Horizontal);
-    resizeDocks({logDock}, {220}, Qt::Vertical);
+    // The side docks reach down to the status bar; the center keeps its full width above the table
+    setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
+    setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
+    resizeDocks({deviceDock_, learnDock_}, {310, 470}, Qt::Horizontal);
+    resizeDocks({deviceDock_, propertyDock_}, {360, 440}, Qt::Vertical);
+    resizeDocks({channelDock_}, {230}, Qt::Vertical);
 }
 
 void MainWindow::createActions()
@@ -217,33 +320,25 @@ void MainWindow::createActions()
     quitAction->setShortcut(QKeySequence::Quit);
 
     auto* deviceMenu = menuBar()->addMenu(tr("裝置(&D)"));
-    auto* addAction = deviceMenu->addAction(tr("新增裝置(&A)…"), this, &MainWindow::addDevice);
-    addAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
-    auto* simAction = deviceMenu->addAction(tr("加入模擬裝置(&S)"), this, &MainWindow::addSimulatedDevice);
+    addAction_ = deviceMenu->addAction(tr("新增裝置(&A)…"), this, &MainWindow::addDevice);
+    addAction_->setIconText(tr("新增裝置"));
+    addAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
+    simulateAction_ = deviceMenu->addAction(tr("加入模擬裝置(&S)"), this, &MainWindow::addSimulatedDevice);
+    simulateAction_->setIconText(tr("模擬裝置"));
     deviceMenu->addSeparator();
-    auto* removeAction = deviceMenu->addAction(tr("移除選取的裝置(&R)"), this, &MainWindow::removeSelectedDevice);
+    removeAction_ = deviceMenu->addAction(tr("移除選取的裝置(&R)"), this, &MainWindow::removeSelectedDevice);
+    removeAction_->setIconText(tr("移除"));
     deviceMenu->addAction(tr("移除全部裝置"), this, &MainWindow::removeAllDevices);
     deviceMenu->addSeparator();
-    auto* refreshAction = deviceMenu->addAction(tr("重新整理(&F)"), this, &MainWindow::refreshTree);
-    refreshAction->setShortcut(QKeySequence::Refresh);
+    refreshAction_ = deviceMenu->addAction(tr("重新整理(&F)"), this, &MainWindow::refreshTree);
+    refreshAction_->setIconText(tr("重新整理"));
+    refreshAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
 
-    auto* helpMenu = menuBar()->addMenu(tr("說明(&H)"));
-    helpMenu->addAction(tr("關於 DAQ Studio(&A)"), this, &MainWindow::showAbout);
-
-    auto* toolbar = addToolBar(tr("主工具列"));
-    toolbar->setObjectName(QStringLiteral("mainToolbar"));
-    toolbar->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    toolbar->addAction(addAction);
-    toolbar->addAction(simAction);
-    toolbar->addAction(removeAction);
-    toolbar->addSeparator();
-    toolbar->addAction(refreshAction);
-    toolbar->addSeparator();
-    startAction_ = toolbar->addAction(tr("▶ 開始擷取"), this, &MainWindow::toggleAcquisition);
+    auto* acqMenu = menuBar()->addMenu(tr("擷取(&A)"));
+    startAction_ = acqMenu->addAction(tr("開始擷取"), this, &MainWindow::toggleAcquisition);
     startAction_->setShortcut(QKeySequence(Qt::Key_F5));
-    stopAction_ = toolbar->addAction(tr("■ 停止"), this, &MainWindow::toggleAcquisition);
+    stopAction_ = acqMenu->addAction(tr("停止"), this, &MainWindow::toggleAcquisition);
     stopAction_->setShortcut(QKeySequence(Qt::Key_F6));
-    stopAction_->setEnabled(false);
 
     auto* viewMenu = menuBar()->addMenu(tr("檢視(&V)"));
     auto* addPanelMenu = viewMenu->addMenu(tr("新增顯示面板"));
@@ -252,10 +347,324 @@ void MainWindow::createActions()
         const QString id = t.first;
         addPanelMenu->addAction(t.second, this, [this, id]() { addPanelToCurrentPage(id); });
     }
-    auto* acqMenu = menuBar()->addMenu(tr("擷取(&A)"));
-    acqMenu->addAction(startAction_);
-    acqMenu->addAction(stopAction_);
+    auto* columnsMenu = viewMenu->addMenu(tr("面板排成幾欄"));
+    for (int columns = 1; columns <= 3; ++columns)
+        columnsMenu->addAction(tr("%1 欄").arg(columns), this,
+                               [this, columns]
+                               {
+                                   if (auto* page = qobject_cast<DashboardPage*>(tabs_->currentWidget()))
+                                       page->setColumns(columns);
+                               });
+    viewMenu->addSeparator();
+    for (auto* dock : {deviceDock_, propertyDock_, channelDock_, logDock_, learnDock_})
+        viewMenu->addAction(dock->toggleViewAction());
+    viewMenu->addSeparator();
+    themeAction_ = viewMenu->addAction(tr("深色主題"));
+    themeAction_->setCheckable(true);
+    themeAction_->setChecked(Theme::instance().dark());
+    themeAction_->setToolTip(tr("切換深色或淺色主題"));
+    connect(themeAction_, &QAction::toggled, this,
+            [](bool dark)
+            {
+                Theme::instance().apply(dark);
+                QSettings().setValue(QStringLiteral("darkTheme"), dark);
+            });
+
+    auto* helpMenu = menuBar()->addMenu(tr("說明(&H)"));
+    explainAction_ = helpMenu->addAction(tr("說明模式：點畫面看程式寫法"));
+    explainAction_->setIconText(tr("說明模式"));
+    explainAction_->setToolTip(tr("開啟後，點畫面上的任何地方，就會說明那個部分的程式怎麼寫（Esc 離開）"));
+    explainAction_->setCheckable(true);
+    explainAction_->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F1));
+    auto* topicsMenu = helpMenu->addMenu(tr("說明主題"));
+    for (const auto& topic : LearnLibrary::instance().topics())
+    {
+        const QString id = topic.id;
+        topicsMenu->addAction(topic.title, this, [this, id] { explain(id); });
+    }
+    helpMenu->addSeparator();
+    helpMenu->addAction(tr("關於 DAQ Studio(&A)"), this, &MainWindow::showAbout);
+
+    auto* toolbar = addToolBar(tr("主工具列"));
+    toolbar->setObjectName(QStringLiteral("mainToolbar"));
+    toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toolbar->setIconSize({20, 20});
+    toolbar->setMovable(false);
+    toolbar->addAction(startAction_);
+    toolbar->addAction(stopAction_);
+    toolbar->addSeparator();
+    toolbar->addAction(addAction_);
+    toolbar->addAction(simulateAction_);
+    toolbar->addAction(removeAction_);
+    toolbar->addAction(refreshAction_);
+    auto* spacer = new QWidget(toolbar);
+    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    toolbar->addWidget(spacer);
+    toolbar->addAction(explainAction_);
+    toolbar->addAction(themeAction_);
+    toolbar->widgetForAction(explainAction_)->setProperty("explainToggle", true);
 }
+
+void MainWindow::createStatusBar()
+{
+    stateLabel_ = new QLabel(this);
+    ratesLabel_ = new QLabel(this);
+    ratesLabel_->setProperty("muted", true);
+    gapLabel_ = new QLabel(this);
+    for (auto* label : {stateLabel_, ratesLabel_, gapLabel_})
+    {
+        label->setContentsMargins(8, 3, 8, 3);
+        label->setTextFormat(Qt::RichText);
+        statusBar()->addWidget(label);
+    }
+    auto* version = new QLabel(tr("openDAQ %1").arg(DaqSession::sdkVersion()), this);
+    version->setProperty("muted", true);
+    version->setContentsMargins(8, 3, 8, 3);
+    statusBar()->addPermanentWidget(version);
+    statusBar()->setSizeGripEnabled(false);
+}
+
+QWidget* MainWindow::createWelcomePage()
+{
+    auto* page = new QWidget(this);
+    auto* outer = new QVBoxLayout(page);
+    outer->addStretch(1);
+    auto* card = new QFrame(page);
+    card->setProperty("card", true);
+    card->setMaximumWidth(620);
+    auto* layout = new QVBoxLayout(card);
+    layout->setContentsMargins(32, 26, 32, 26);
+    layout->setSpacing(12);
+
+    auto* heading = new QLabel(tr("先連上一台裝置"), card);
+    heading->setProperty("heading", true);
+    layout->addWidget(heading);
+    auto* text = new QLabel(tr("沒有硬體也可以用模擬裝置試用所有功能。"), card);
+    text->setProperty("muted", true);
+    text->setWordWrap(true);
+    layout->addWidget(text);
+
+    auto* buttons = new QHBoxLayout();
+    auto* simulate = new QPushButton(tr("用模擬裝置開始"), card);
+    simulate->setProperty("primary", true);
+    auto* add = new QPushButton(tr("搜尋或輸入裝置…"), card);
+    for (auto* button : {simulate, add})
+    {
+        button->setMinimumHeight(38);
+        buttons->addWidget(button);
+    }
+    buttons->addStretch(1);
+    layout->addLayout(buttons);
+    connect(simulate, &QPushButton::clicked, this,
+            [this]
+            {
+                addSimulatedDevice();
+                startAcquisition();
+            });
+    connect(add, &QPushButton::clicked, this, &MainWindow::addDevice);
+
+    layout->addSpacing(10);
+    auto* learnHeading = new QLabel(tr("想學 openDAQ 程式怎麼寫？"), card);
+    learnHeading->setProperty("cardTitle", true);
+    layout->addWidget(learnHeading);
+    auto* learnText = new QLabel(tr("在畫面任何地方按右鍵，選「說明」，就能看到那個部分的寫法、可以直接執行的 C++ 和 Python 範例，以及 DAQ Studio 自己的原始碼。"), card);
+    learnText->setWordWrap(true);
+    layout->addWidget(learnText);
+    auto* links = new QGridLayout();
+    links->setHorizontalSpacing(16);
+    links->setVerticalSpacing(0);
+    const QStringList topics{QStringLiteral("overview"), QStringLiteral("add-device"), QStringLiteral("acquisition"),
+                             QStringLiteral("properties"), QStringLiteral("function-block"), QStringLiteral("develop-module")};
+    for (int i = 0; i < topics.size(); ++i)
+    {
+        const QString id = topics[i];
+        auto* link = new QPushButton(LearnLibrary::instance().topic(id).title, card);
+        link->setProperty("link", true);
+        link->setCursor(Qt::PointingHandCursor);
+        connect(link, &QPushButton::clicked, this, [this, id] { explain(id); });
+        links->addWidget(link, i / 2, i % 2, Qt::AlignLeft);
+    }
+    links->setColumnStretch(1, 1);
+    layout->addLayout(links);
+
+    auto* row = new QHBoxLayout();
+    row->addStretch(1);
+    row->addWidget(card, 10);
+    row->addStretch(1);
+    outer->addLayout(row);
+    outer->addStretch(2);
+    return page;
+}
+
+void MainWindow::updateIcons()
+{
+    const auto& colors = Theme::colors();
+    startAction_->setIcon(Theme::icon(QStringLiteral("play"), colors.good));
+    stopAction_->setIcon(Theme::icon(QStringLiteral("stop"), colors.danger));
+    addAction_->setIcon(Theme::icon(QStringLiteral("add")));
+    simulateAction_->setIcon(Theme::icon(QStringLiteral("simulate")));
+    removeAction_->setIcon(Theme::icon(QStringLiteral("remove")));
+    refreshAction_->setIcon(Theme::icon(QStringLiteral("refresh")));
+    explainAction_->setIcon(Theme::icon(QStringLiteral("explain"), colors.accent));
+    themeAction_->setIcon(Theme::icon(QStringLiteral("theme")));
+    if (tree_->topLevelItemCount() > 0)
+        refreshTree();
+    updateStatus();
+}
+
+// -------------------------------------------------------------------- help
+
+// [learn:register-help]
+void MainWindow::registerHelp()
+{
+    connect(learnController_, &LearnController::explainRequested, this, &MainWindow::explain);
+    connect(explainAction_, &QAction::toggled, learnController_, &LearnController::setExplainMode);
+    connect(learnController_, &LearnController::explainModeChanged, this,
+            [this](bool on)
+            {
+                explainAction_->setChecked(on);
+                statusBar()->showMessage(on ? tr("說明模式：點一下想了解的地方，按 Esc 離開") : QString());
+            });
+    learnController_->exclude(learnDock_);
+
+    // Device tree: the example uses the device that was clicked
+    learnController_->attach(
+        tree_,
+        [this](const QPoint& pos)
+        {
+            const auto* item = tree_->itemAt(tree_->viewport()->mapFrom(tree_, pos));
+            return LearnRequest{QStringLiteral("device-tree"), valuesForItem(item)};
+        },
+        [this](QMenu& menu, const QPoint& pos)
+        {
+            auto* item = tree_->itemAt(tree_->viewport()->mapFrom(tree_, pos));
+            if (item)
+            {
+                tree_->setCurrentItem(item);
+                menu.addAction(Theme::icon(QStringLiteral("remove")), tr("移除這台裝置"), this, &MainWindow::removeSelectedDevice);
+            }
+            menu.addAction(addAction_);
+            menu.addAction(simulateAction_);
+        });
+    learnController_->attach(properties_,
+                             [this](const QPoint& pos)
+                             {
+                                 auto values = valuesForItem(tree_->currentItem());
+                                 const auto property = properties_->propertyAt(pos);
+                                 const auto* item = tree_->currentItem();
+                                 // The example changes the first channel
+                                 if (!property.first.isEmpty() && item && item->data(0, KindRole).toString() == QLatin1String("channel"))
+                                 {
+                                     values[QStringLiteral("propertyName")] = property.first;
+                                     values[QStringLiteral("newValue")] = property.second;
+                                 }
+                                 return LearnRequest{QStringLiteral("properties"), values};
+                             });
+    learnController_->attach(
+        channelTable_,
+        [this](const QPoint& pos)
+        {
+            const auto hit = channelTable_->hit(pos);
+            LearnRequest request{hit.topic, {}};
+            if (hit.channel)
+            {
+                request.values = valuesForChannel(hit.channel->id);
+                request.values[QStringLiteral("scaleA")] = QString::number(hit.channel->scaleA.load());
+                request.values[QStringLiteral("scaleB")] = QString::number(hit.channel->scaleB.load());
+            }
+            return request;
+        },
+        [this](QMenu& menu, const QPoint& pos) { channelTable_->fillMenu(menu, pos); });
+    learnController_->attach(
+        log_, [](const QPoint&) { return LearnRequest{QStringLiteral("troubleshooting"), {}}; },
+        [this](QMenu& menu, const QPoint&)
+        {
+            menu.addAction(tr("複製全部"), log_,
+                           [this]
+                           {
+                               log_->selectAll();
+                               log_->copy();
+                           });
+            menu.addAction(tr("清除紀錄"), log_, &QPlainTextEdit::clear);
+        });
+    learnController_->attach(statusBar(), QStringLiteral("data-gaps"));
+    learnController_->attach(welcome_, QStringLiteral("overview"));
+
+    auto* toolbar = findChild<QToolBar*>(QStringLiteral("mainToolbar"));
+    const QVector<QPair<QAction*, const char*>> buttons = {
+        {startAction_, "acquisition"},  {stopAction_, "acquisition"},   {addAction_, "add-device"},
+        {simulateAction_, "add-device"}, {removeAction_, "device-tree"}, {refreshAction_, "device-tree"}};
+    for (const auto& button : buttons)
+        learnController_->attach(toolbar->widgetForAction(button.first), QString::fromLatin1(button.second));
+    learnController_->attach(toolbar, QStringLiteral("overview"));
+
+    // F1 explains the part under the mouse
+    auto* shortcut = new QShortcut(QKeySequence(Qt::Key_F1), this);
+    connect(shortcut, &QShortcut::activated, this,
+            [this]
+            {
+                const auto request = learnController_->requestAt(QApplication::widgetAt(QCursor::pos()), QCursor::pos());
+                explain(request.topic.isEmpty() ? QStringLiteral("overview") : request.topic, request.values);
+            });
+}
+// [/learn:register-help]
+
+void MainWindow::attachPanelHelp(DashboardPage* page)
+{
+    for (auto* panel : page->findChildren<DashboardPanel*>())
+        learnController_->attach(
+            panel,
+            [this, panel](const QPoint& pos)
+            {
+                auto channel = panel->channelAt(pos);
+                const auto channels = panel->channels();
+                if (!channel && !channels.empty())
+                    channel = channels.front();
+                return LearnRequest{panel->learnTopic(), channel ? valuesForChannel(channel->id) : LearnValues()};
+            },
+            [panel](QMenu& menu, const QPoint& pos) { panel->fillMenu(menu, pos); });
+}
+
+void MainWindow::explain(const QString& topic, const LearnValues& values)
+{
+    learnPanel_->showTopic(topic, values);
+    learnDock_->show();
+    learnDock_->raise();
+}
+
+LearnValues MainWindow::valuesForChannel(const QString& channelId) const
+{
+    if (!session_)
+        return {};
+    for (const auto& device : session_->devices())
+        for (const auto& group : device.groups)
+            for (const auto& signal : group.signalList)
+                if (!signal.isDomainSignal && signal.globalId == channelId)
+                    return {{QStringLiteral("connection"), device.connectionString}, {QStringLiteral("signal"), signal.name}};
+    return {};
+}
+
+LearnValues MainWindow::valuesForItem(const QTreeWidgetItem* item) const
+{
+    if (!item)
+        return {};
+    const auto values = valuesForChannel(item->data(0, GlobalIdRole).toString());
+    if (!values.isEmpty())
+        return values;
+    while (item->parent())
+        item = item->parent();
+    // The first signal of the device: the default name would not exist on other devices
+    const QString id = item->data(0, GlobalIdRole).toString();
+    for (const auto& device : session_->devices())
+        if (device.globalId == id)
+            for (const auto& group : device.groups)
+                for (const auto& signal : group.signalList)
+                    if (!signal.isDomainSignal)
+                        return valuesForChannel(signal.globalId);
+    return {{QStringLiteral("connection"), item->text(1)}};
+}
+
+// ----------------------------------------------------------------- devices
 
 void MainWindow::addDevice()
 {
@@ -339,12 +748,13 @@ void MainWindow::removeAllDevices()
 
 void MainWindow::refreshTree()
 {
+    const QString selected = tree_->currentItem() ? tree_->currentItem()->data(0, GlobalIdRole).toString() : QString();
     tree_->clear();
-    properties_->setRowCount(0);
+    properties_->clear();
     if (!session_)
         return;
 
-    const auto addSignalItem = [](QTreeWidgetItem* parent, const SignalSnapshot& signal)
+    const auto addSignalItem = [this](QTreeWidgetItem* parent, const SignalSnapshot& signal)
     {
         QString description = signal.sampleType;
         if (!signal.unit.isEmpty())
@@ -352,6 +762,7 @@ void MainWindow::refreshTree()
         if (signal.isDomainSignal)
             description += tr("（時間軸）");
         auto* signalItem = new QTreeWidgetItem(parent, {signal.name, description});
+        signalItem->setIcon(0, Theme::icon(QStringLiteral("signal"), Theme::colors().textMuted));
         signalItem->setData(0, KindRole, QStringLiteral("signal"));
         signalItem->setData(0, GlobalIdRole, signal.globalId);
         signalItem->setData(0, PropertiesRole,
@@ -367,6 +778,7 @@ void MainWindow::refreshTree()
     for (const auto& device : session_->devices())
     {
         auto* deviceItem = new QTreeWidgetItem(tree_, {device.name, device.connectionString});
+        deviceItem->setIcon(0, Theme::icon(QStringLiteral("device"), Theme::colors().accent));
         deviceItem->setData(0, KindRole, QStringLiteral("device"));
         deviceItem->setData(0, GlobalIdRole, device.globalId);
         deviceItem->setData(0, PropertiesRole,
@@ -387,6 +799,7 @@ void MainWindow::refreshTree()
                 if (group.kind == QLatin1String("channel"))
                     ++channelCount;
                 parent = new QTreeWidgetItem(deviceItem, {group.name, group.active ? tr("啟用") : tr("停用")});
+                parent->setIcon(0, Theme::icon(group.kind == QLatin1String("channel") ? QStringLiteral("channel") : QStringLiteral("function"), Theme::colors().text));
                 parent->setData(0, KindRole, group.kind);
                 parent->setData(0, GlobalIdRole, group.globalId);
                 parent->setData(0, PropertiesRole,
@@ -404,8 +817,12 @@ void MainWindow::refreshTree()
         }
         deviceItem->setExpanded(true);
     }
-    if (tree_->topLevelItemCount() > 0)
-        tree_->setCurrentItem(tree_->topLevelItem(0));
+    auto* current = tree_->topLevelItem(0);
+    for (QTreeWidgetItemIterator it(tree_); *it; ++it)
+        if ((*it)->data(0, GlobalIdRole).toString() == selected)
+            current = *it;
+    if (current)
+        tree_->setCurrentItem(current);
     registry_->refresh(session_->devices());
     log(tr("裝置清單已更新：%1 個裝置、%2 個通道、%3 個訊號")
             .arg(tree_->topLevelItemCount())
@@ -416,20 +833,19 @@ void MainWindow::refreshTree()
 
 void MainWindow::showSelectedProperties()
 {
-    properties_->setRowCount(0);
-    auto* item = tree_->currentItem();
+    const auto* item = tree_->currentItem();
     if (!item)
-        return;
-    const auto list = item->data(0, PropertiesRole).toList();
-    const int rowCount = static_cast<int>(list.size());
-    properties_->setRowCount(rowCount);
-    for (int row = 0; row < rowCount; ++row)
     {
-        const auto pair = list[row].toStringList();
-        properties_->setItem(row, 0, new QTableWidgetItem(pair.value(0)));
-        properties_->setItem(row, 1, new QTableWidgetItem(pair.value(1)));
+        properties_->clear();
+        return;
     }
-    properties_->resizeColumnToContents(0);
+    PropertyPanel::Info info;
+    for (const auto& entry : item->data(0, PropertiesRole).toList())
+    {
+        const auto pair = entry.toStringList();
+        info.push_back({pair.value(0), pair.value(1)});
+    }
+    properties_->showComponent(item->data(0, GlobalIdRole).toString(), info);
 }
 
 void MainWindow::showAbout()
@@ -450,7 +866,42 @@ void MainWindow::log(const QString& message)
 void MainWindow::updateStatus()
 {
     const int devices = tree_->topLevelItemCount();
-    if (!engine_ || !engine_->running()) statusLabel_->setText(tr("openDAQ %1 ｜ 已連線裝置：%2").arg(DaqSession::sdkVersion()).arg(devices));
+    const bool running = engine_->running();
+    if (pages_)
+        pages_->setCurrentWidget(devices > 0 ? static_cast<QWidget*>(tabs_) : welcome_);
+    startAction_->setEnabled(devices > 0 && !running);
+    stopAction_->setEnabled(running);
+    removeAction_->setEnabled(devices > 0);
+
+    const auto& colors = Theme::colors();
+    const auto dot = [](const QColor& color, const QString& text)
+    { return QStringLiteral("<span style=\"color:%1\">●</span>&nbsp; %2").arg(color.name(), text.toHtmlEscaped()); };
+    if (running)
+        stateLabel_->setText(dot(colors.good, tr("擷取中")));
+    else if (devices > 0)
+        stateLabel_->setText(dot(colors.textMuted, tr("已連線 %1 台裝置，未擷取").arg(devices)));
+    else
+        stateLabel_->setText(dot(colors.textMuted, tr("未連線")));
+
+    const auto channels = registry_->deviceChannels();
+    quint64 gaps = 0, lost = 0;
+    double total = 0;
+    for (const auto& c : channels)
+    {
+        gaps += c->gapCount;
+        lost += c->lostSamples;
+        total += engine_->measuredRate(c->id);
+    }
+    ratesLabel_->setVisible(running);
+    ratesLabel_->setText(tr("%1 個通道，合計 %2").arg(channels.size()).arg(rateText(total)));
+    QStringList rates;
+    for (const auto& c : channels)
+        rates << QStringLiteral("%1: %2").arg(c->name.toHtmlEscaped(), rateText(engine_->measuredRate(c->id)));
+    ratesLabel_->setToolTip(rates.join(QStringLiteral("<br>")));
+
+    gapLabel_->setVisible(running || gaps > 0);
+    gapLabel_->setText(gaps > 0 ? dot(colors.warning, tr("資料缺漏 %1 次，共 %2 筆").arg(gaps).arg(lost))
+                                : dot(colors.good, tr("資料沒有缺漏")));
 }
 
 }  // namespace daq_studio

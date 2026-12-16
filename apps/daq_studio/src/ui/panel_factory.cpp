@@ -7,9 +7,9 @@ namespace daq_studio
 
 QList<QPair<QString, QString>> panelTypes()
 {
-    return {{QStringLiteral("yt"), QObject::tr("Y-t 波形圖")}, {QStringLiteral("numeric"), QObject::tr("數值顯示")},
-            {QStringLiteral("gauge"), QObject::tr("指針儀表")}, {QStringLiteral("bar"), QObject::tr("長條圖")},
-            {QStringLiteral("xy"), QObject::tr("X-Y 圖")}, {QStringLiteral("fft"), QObject::tr("頻譜 (FFT)")}};
+    return {{QStringLiteral("yt"), QObject::tr("波形圖")},        {QStringLiteral("numeric"), QObject::tr("數值顯示")},
+            {QStringLiteral("gauge"), QObject::tr("指針儀表")},   {QStringLiteral("bar"), QObject::tr("長條圖")},
+            {QStringLiteral("xy"), QObject::tr("X-Y 圖")},        {QStringLiteral("fft"), QObject::tr("頻譜 (FFT)")}};
 }
 
 std::unique_ptr<DashboardPanel> createPanel(const QString& typeId, const AppContext& context)

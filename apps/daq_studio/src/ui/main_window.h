@@ -16,29 +16,38 @@
 
 #pragma once
 
+#include <QElapsedTimer>
 #include <QMainWindow>
 
 #include <memory>
 
+#include "learn/learn_library.h"
+
+class QAction;
+class QDockWidget;
 class QLabel;
 class QPlainTextEdit;
-class QTableWidget;
+class QStackedWidget;
 class QTabWidget;
 class QTimer;
-class QAction;
 class QTreeWidget;
 class QTreeWidgetItem;
 
 namespace daq_studio
 {
 
-class DaqSession;
-class ChannelRegistry;
 class AcquisitionEngine;
+class ChannelRegistry;
+class ChannelTableWidget;
+class DaqSession;
 class DashboardPage;
+class DashboardPanel;
+class LearnController;
+class LearnPanel;
+class PropertyPanel;
 
-// M0 main window: device tree (left), property view (center), log (bottom).
-// Live plots, recording and analysis are added in later milestones.
+// Main window: devices and their properties (left), plots and values (center), channel table and log (bottom)
+// and the help panel (right, opened with "explain"). Layout, theme and channel settings are kept in QSettings.
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -51,6 +60,15 @@ public:
     void connectTo(const QString& connectionString);
     // Starts acquisition of all visible device channels (no-op when already running).
     void startAcquisition();
+    void explain(const QString& topic, const LearnValues& values = {});
+
+    LearnController* learnController() const { return learnController_; }
+    LearnPanel* learnPanel() const { return learnPanel_; }
+    ChannelRegistry& registry() { return *registry_; }
+    AcquisitionEngine& engine() { return *engine_; }
+
+protected:
+    void closeEvent(QCloseEvent* event) override;
 
 private Q_SLOTS:
     void addDevice();
@@ -68,20 +86,56 @@ private Q_SLOTS:
 private:
     void createActions();
     void createDocks();
-    void log(const QString& message);
+    void createStatusBar();
+    QWidget* createWelcomePage();
+    void registerHelp();
+    void attachPanelHelp(DashboardPage* page);
+    void updateIcons();
     void updateStatus();
+    void reportGaps();
+    void saveSettings();
+    void log(const QString& message);
+
+    LearnValues valuesForChannel(const QString& channelId) const;
+    LearnValues valuesForItem(const QTreeWidgetItem* item) const;
 
     std::unique_ptr<DaqSession> session_;
-    QTreeWidget* tree_ = nullptr;
-    QTableWidget* properties_ = nullptr;
-    QPlainTextEdit* log_ = nullptr;
-    QLabel* statusLabel_ = nullptr;
     std::unique_ptr<ChannelRegistry> registry_;
     std::unique_ptr<AcquisitionEngine> engine_;
+
+    LearnController* learnController_ = nullptr;
+    LearnPanel* learnPanel_ = nullptr;
+    QStackedWidget* pages_ = nullptr;
+    QWidget* welcome_ = nullptr;
     QTabWidget* tabs_ = nullptr;
+    QTreeWidget* tree_ = nullptr;
+    PropertyPanel* properties_ = nullptr;
+    ChannelTableWidget* channelTable_ = nullptr;
+    QPlainTextEdit* log_ = nullptr;
+    QDockWidget* deviceDock_ = nullptr;
+    QDockWidget* propertyDock_ = nullptr;
+    QDockWidget* channelDock_ = nullptr;
+    QDockWidget* logDock_ = nullptr;
+    QDockWidget* learnDock_ = nullptr;
+
+    QAction* addAction_ = nullptr;
+    QAction* simulateAction_ = nullptr;
+    QAction* removeAction_ = nullptr;
+    QAction* refreshAction_ = nullptr;
     QAction* startAction_ = nullptr;
     QAction* stopAction_ = nullptr;
+    QAction* explainAction_ = nullptr;
+    QAction* themeAction_ = nullptr;
+
+    QLabel* stateLabel_ = nullptr;
+    QLabel* ratesLabel_ = nullptr;
+    QLabel* gapLabel_ = nullptr;
+
     QTimer* timer_ = nullptr;
+    QTimer* saveTimer_ = nullptr;
+    QElapsedTimer sinceStatus_;
+    QElapsedTimer sinceGapLog_;
+    quint64 loggedGaps_ = 0;
     bool restartPending_ = false;
 };
 
