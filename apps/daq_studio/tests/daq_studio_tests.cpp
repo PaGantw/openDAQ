@@ -368,6 +368,57 @@ private Q_SLOTS:
         QVERIFY2(panel.output().contains(QLatin1String("AI0")), QString(panel.output()).toUtf8().constData());
     }
 
+
+    // ------------------------------------------------------------- project file
+    void projectRoundTrip()
+    {
+        QTemporaryDir folder;
+        const QString path = QDir(folder.path()).filePath(QStringLiteral("test.daqproj"));
+        {
+            MainWindow window(modulePath());
+            window.connectTo(QStringLiteral("daqref://device0"));
+            auto channels = window.registry().channels();
+            QVERIFY(channels.size() >= 2);
+            channels[0]->name = QStringLiteral("Renamed");
+            channels[0]->alarmEnabled = true;
+            channels[0]->alarmLow = -2.0;
+            channels[0]->alarmHigh = 3.0;
+            auto math = window.registry().addMathChannel(QStringLiteral("Sum"));
+            math->mathExpression = QStringLiteral("a + b");
+            math->mathInputs = QStringList{channels[0]->id, channels[1]->id};
+            math->mathFilterType = QStringLiteral("lowpass");
+            math->unit = QStringLiteral("V");
+            window.registry().notifySettingsChanged();
+            window.addDashboardTab();
+            QVERIFY(window.saveProjectFile(path).isEmpty());
+        }
+        QSettings().clear();  // the second window must get everything from the project file
+        MainWindow window(modulePath());
+        QVERIFY2(window.loadProjectFile(path).isEmpty(), "load failed");
+        bool foundMath = false, foundRenamed = false;
+        for (const auto& c : window.registry().channels())
+        {
+            if (c->isMath && c->name == QStringLiteral("Sum"))
+            {
+                foundMath = true;
+                QCOMPARE(c->mathExpression, QStringLiteral("a + b"));
+                QCOMPARE(c->mathInputs.size(), qsizetype(2));
+                QCOMPARE(c->mathFilterType, QStringLiteral("lowpass"));
+            }
+            if (c->name == QStringLiteral("Renamed"))
+            {
+                foundRenamed = true;
+                QVERIFY(c->alarmEnabled);
+                QCOMPARE(c->alarmHigh.load(), 3.0);
+            }
+        }
+        QVERIFY(foundMath);
+        QVERIFY(foundRenamed);
+        QCOMPARE(window.findChildren<DashboardPage*>().size(), qsizetype(2));
+
+        QVERIFY(!window.loadProjectFile(QDir(folder.path()).filePath(QStringLiteral("missing.daqproj"))).isEmpty());
+    }
+
     // ------------------------------------------------------------- window
     void everyPartHasATopic()
     {

@@ -18,6 +18,7 @@
 
 #include <QHash>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QObject>
 #include <QVector>
 
@@ -56,6 +57,10 @@ public:
     // channels that are not connected, so they are applied when the device is added later. The tare value is not
     // stored because it only makes sense for the running measurement.
     QByteArray saveSettings() const;
+    // Math channels are part of project files only (device channel settings are kept per device in saveSettings()).
+    QJsonArray mathChannelsToJson() const;
+    void mathChannelsFromJson(const QJsonArray& array);
+    void removeMathChannels();
     void loadSettings(const QByteArray& json);
 
     // Settings changed by the user in the table

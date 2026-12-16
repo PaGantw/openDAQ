@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/alarm_monitor.h"
+#include "core/channel_registry.h"
 #include "core/dsp.h"
 #include "core/math_engine.h"
 
@@ -112,6 +114,35 @@ int main(int argc, char** argv)
             NEAR(spec[0], 0.0, 1e-9);  // mean removed
         }
         CHECK(largestPowerOfTwoAtMost(1000) == 512);
+    }
+
+    // --- alarms: limits -1..1, a signal going to 2 and coming back, then to -3 (only enabled channels are watched)
+    {
+        ChannelRegistry registry;
+        AlarmMonitor monitor(registry);
+        auto ch = std::make_shared<Channel>();
+        ch->id = QStringLiteral("x");
+        ch->name = QStringLiteral("X");
+        ch->alarmEnabled = true;
+        ch->alarmLow = -1.0;
+        ch->alarmHigh = 1.0;
+        const double t[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+        const double v[8] = {0, 0.5, 2.0, 3.0, 0.0, -3.0, -4.0, 0.0};
+        monitor.onSamples(ch, t, v, 8);
+        const auto events = monitor.events();
+        CHECK(events.size() == 4);  // high raised, cleared, low raised, cleared
+        if (events.size() == 4)
+        {
+            CHECK(!events[0].cleared && events[0].high && events[0].seconds == 2.0);
+            CHECK(events[1].cleared && events[1].value == 3.0);  // worst value while it was active
+            CHECK(!events[2].cleared && !events[2].high);
+            CHECK(events[3].cleared && events[3].value == -4.0);
+        }
+        CHECK(monitor.activeCount() == 0);
+        ch->alarmEnabled = false;
+        monitor.clearEvents();
+        monitor.onSamples(ch, t, v, 8);
+        CHECK(monitor.events().empty());
     }
 
     std::printf(failures == 0 ? "DSP TEST PASSED\n" : "DSP TEST FAILED\n");

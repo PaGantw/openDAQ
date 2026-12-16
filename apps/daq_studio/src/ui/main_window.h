@@ -43,6 +43,8 @@ class DaqSession;
 class DashboardPage;
 class DashboardPanel;
 class LearnController;
+class AlarmMonitor;
+class AlarmPanel;
 class LearnPanel;
 class MathEngine;
 class Recorder;
@@ -63,6 +65,13 @@ public:
     void connectTo(const QString& connectionString);
     // Starts acquisition of all visible device channels (no-op when already running).
     void startAcquisition();
+    // Opens a recorded CSV/TDMS file on a new tab; returns an empty string on success, otherwise the error.
+    QString openRecordingFile(const QString& path);
+    // Project files (.daqproj): connected devices, channel settings, math channels and dashboard tabs.
+    // Both return an empty string on success, otherwise a readable error.
+    QString saveProjectFile(const QString& path);
+    QString loadProjectFile(const QString& path);
+    void addDashboardTab();
     void explain(const QString& topic, const LearnValues& values = {});
 
     LearnController* learnController() const { return learnController_; }
@@ -86,6 +95,9 @@ private Q_SLOTS:
     void tick();
     void addPanelToCurrentPage(const QString& typeId);
     void addMathChannel();
+    void openRecording();
+    void saveProject();
+    void openProject();
 
 private:
     void createActions();
@@ -94,6 +106,7 @@ private:
     QWidget* createWelcomePage();
     void registerHelp();
     void attachPanelHelp(DashboardPage* page);
+    DashboardPage* createDashboardPage();
     void updateIcons();
     void updateStatus();
     void reportGaps();
@@ -108,6 +121,10 @@ private:
     std::unique_ptr<AcquisitionEngine> engine_;
     std::unique_ptr<Recorder> recorder_;
     std::unique_ptr<MathEngine> math_;
+    std::unique_ptr<AlarmMonitor> alarms_;
+    AlarmPanel* alarmPanel_ = nullptr;
+    QDockWidget* alarmDock_ = nullptr;
+    QLabel* alarmLabel_ = nullptr;
     RecordingPanel* recordingPanel_ = nullptr;
     QDockWidget* recordDock_ = nullptr;
 

@@ -3,6 +3,11 @@
 #include <QApplication>
 #include <QDateTime>
 #include <QDockWidget>
+#include <QTabBar>
+#include <QFileDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -25,13 +30,16 @@
 #include <exception>
 
 #include "core/acquisition_engine.h"
+#include "core/alarm_monitor.h"
 #include "core/channel_registry.h"
 #include "core/math_engine.h"
 #include "core/recorder.h"
 #include "core/daq_session.h"
 #include "ui/add_device_dialog.h"
+#include "ui/alarm_panel.h"
 #include "ui/channel_table_widget.h"
 #include "ui/math_dialog.h"
+#include "ui/playback_page.h"
 #include "ui/recording_panel.h"
 #include "ui/dashboard_page.h"
 #include "ui/learn_controller.h"
@@ -84,6 +92,14 @@ MainWindow::MainWindow(const QString& modulePath, QWidget* parent)
     math_ = std::make_unique<MathEngine>(*registry_, *engine_);
     engine_->addSink(math_.get());
     engine_->addSink(recorder_.get());
+    alarms_ = std::make_unique<AlarmMonitor>(*registry_);
+    engine_->addSink(alarms_.get());
+    connect(alarms_.get(), &AlarmMonitor::alarmChanged, this,
+            [this](const AlarmEvent& e)
+            {
+                log(e.cleared ? tr("警報解除：%1 已回到限值內（最差 %2 %3）").arg(e.channel).arg(e.value).arg(e.unit)
+                              : tr("警報：%1 %2 限值 %3 %4（目前 %5 %4）").arg(e.channel, e.high ? tr("超過上限") : tr("低於下限")).arg(e.limit).arg(e.unit).arg(e.value));
+            });
     learnController_ = new LearnController(this);
     const QSettings settings;
     registry_->loadSettings(settings.value(QStringLiteral("channels")).toByteArray());
@@ -91,6 +107,13 @@ MainWindow::MainWindow(const QString& modulePath, QWidget* parent)
     tabs_ = new QTabWidget(this);
     tabs_->setDocumentMode(true);
     tabs_->setTabBarAutoHide(true);
+    tabs_->setTabsClosable(true);
+    connect(tabs_, &QTabWidget::tabCloseRequested, this,
+            [this](int index)
+            {
+                if (index > 0)
+                    delete tabs_->widget(index);
+            });
 
     createDocks();
     createActions();
@@ -117,12 +140,13 @@ MainWindow::MainWindow(const QString& modulePath, QWidget* parent)
     pages_->addWidget(tabs_);
     setCentralWidget(pages_);
 
-    AppContext ctx{registry_.get(), engine_.get(), session_.get()};
-    auto* live = new DashboardPage(ctx, tabs_);
+    auto* live = createDashboardPage();
     live->setColumns(1);
     live->addPanel(QStringLiteral("yt"));
     live->addPanel(QStringLiteral("numeric"));
     tabs_->addTab(live, tr("即時"));
+    tabs_->tabBar()->setTabButton(0, QTabBar::RightSide, nullptr);
+    tabs_->tabBar()->setTabButton(0, QTabBar::LeftSide, nullptr);
 
     connect(registry_.get(), &ChannelRegistry::channelsChanged, this, &MainWindow::restartIfRunning);
     connect(engine_.get(), &AcquisitionEngine::errorOccurred, this, [this](const QString& m) { log(tr("擷取錯誤：%1").arg(m)); });
@@ -139,12 +163,6 @@ MainWindow::MainWindow(const QString& modulePath, QWidget* parent)
 
     registerHelp();
     attachPanelHelp(live);
-    connect(live, &DashboardPage::explainRequested, this,
-            [this](DashboardPanel* panel)
-            {
-                const auto channels = panel->channels();
-                explain(panel->learnTopic(), channels.empty() ? LearnValues() : valuesForChannel(channels.front()->id));
-            });
     connect(&Theme::instance(), &Theme::changed, this, &MainWindow::updateIcons);
     updateIcons();
 
@@ -186,6 +204,11 @@ void MainWindow::saveSettings()
 
 void MainWindow::tick()
 {
+    if (alarms_ && alarmLabel_)
+    {
+        const int active = alarms_->activeCount();
+        alarmLabel_->setText(active > 0 ? tr("<span style='color:#d62728'>● 警報 %1：%2</span>").arg(active).arg(alarms_->activeChannels().join(QStringLiteral("、")).toHtmlEscaped()) : QString());
+    }
     if (auto* page = qobject_cast<DashboardPage*>(tabs_->currentWidget()); page && pages_->currentWidget() == tabs_)
         page->refresh();
     if (engine_->running() && (!sinceStatus_.isValid() || sinceStatus_.elapsed() > 500))
@@ -230,6 +253,7 @@ void MainWindow::toggleAcquisition()
     loggedGaps_ = 0;
     sinceGapLog_.invalidate();
     math_->reset();
+    alarms_->reset();
     const QString error = engine_->start(channels);
     if (!error.isEmpty())
         log(tr("無法開始擷取：%1").arg(error));
@@ -260,6 +284,187 @@ void MainWindow::restartIfRunning()
             engine_->start(channels);
         }
     });
+}
+
+DashboardPage* MainWindow::createDashboardPage()
+{
+    AppContext ctx{registry_.get(), engine_.get(), session_.get()};
+    auto* page = new DashboardPage(ctx, tabs_);
+    connect(page, &DashboardPage::explainRequested, this,
+            [this](DashboardPanel* panel)
+            {
+                const auto channels = panel->channels();
+                explain(panel->learnTopic(), channels.empty() ? LearnValues() : valuesForChannel(channels.front()->id));
+            });
+    return page;
+}
+
+void MainWindow::addDashboardTab()
+{
+    auto* page = createDashboardPage();
+    page->setColumns(2);
+    page->addPanel(QStringLiteral("yt"));
+    attachPanelHelp(page);
+    const int index = tabs_->addTab(page, tr("儀表板 %1").arg(tabs_->count()));
+    tabs_->setCurrentIndex(index);
+    pages_->setCurrentWidget(tabs_);
+}
+
+QString MainWindow::saveProjectFile(const QString& path)
+{
+    QJsonObject root;
+    root[QStringLiteral("format")] = QStringLiteral("daq-studio-project");
+    root[QStringLiteral("version")] = 1;
+    QJsonArray devices;
+    if (session_)
+        for (const auto& d : session_->devices())
+            devices.push_back(d.connectionString);
+    root[QStringLiteral("devices")] = devices;
+    root[QStringLiteral("channels")] = QString::fromUtf8(registry_->saveSettings());
+    root[QStringLiteral("math")] = registry_->mathChannelsToJson();
+    QJsonArray dashboards;
+    for (int i = 0; i < tabs_->count(); ++i)
+    {
+        if (auto* page = qobject_cast<DashboardPage*>(tabs_->widget(i)))
+        {
+            QJsonObject o;
+            o[QStringLiteral("title")] = tabs_->tabText(i);
+            o[QStringLiteral("page")] = page->save();
+            dashboards.push_back(o);
+        }
+    }
+    root[QStringLiteral("dashboards")] = dashboards;
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return tr("無法寫入檔案：%1").arg(path);
+    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    return {};
+}
+
+QString MainWindow::loadProjectFile(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return tr("無法開啟檔案：%1").arg(path);
+    QJsonParseError parseError;
+    const auto doc = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (doc.isNull() || doc.object()[QStringLiteral("format")].toString() != QLatin1String("daq-studio-project"))
+        return tr("這不是 DAQ Studio 專案檔");
+    const auto root = doc.object();
+    if (!session_)
+        return tr("openDAQ 尚未初始化");
+
+    if (engine_->running())
+        engine_->stop();
+
+    // devices first, so the channels exist when their settings and the dashboards are applied
+    QStringList connected;
+    for (const auto& d : session_->devices())
+        connected << d.connectionString;
+    QStringList failed;
+    for (const auto& value : root[QStringLiteral("devices")].toArray())
+    {
+        const QString connection = value.toString();
+        if (connected.contains(connection))
+            continue;
+        try
+        {
+            log(tr("連線中：%1").arg(connection));
+            session_->addDevice(connection);
+        }
+        catch (const std::exception& e)
+        {
+            failed << connection;
+            log(tr("專案中的裝置無法連線：%1（%2）").arg(connection, QString::fromLocal8Bit(e.what())));
+        }
+    }
+    refreshTree();
+
+    registry_->removeMathChannels();
+    registry_->loadSettings(root[QStringLiteral("channels")].toString().toUtf8());
+    registry_->mathChannelsFromJson(root[QStringLiteral("math")].toArray());
+
+    // dashboards: reuse the first tab, drop the other dashboards (playback tabs stay)
+    for (int i = tabs_->count() - 1; i > 0; --i)
+        if (qobject_cast<DashboardPage*>(tabs_->widget(i)))
+            delete tabs_->widget(i);
+    bool first = true;
+    for (const auto& value : root[QStringLiteral("dashboards")].toArray())
+    {
+        const auto o = value.toObject();
+        DashboardPage* page = nullptr;
+        if (first)
+        {
+            page = qobject_cast<DashboardPage*>(tabs_->widget(0));
+            tabs_->setTabText(0, o[QStringLiteral("title")].toString(tr("即時")));
+        }
+        else
+        {
+            page = createDashboardPage();
+            tabs_->addTab(page, o[QStringLiteral("title")].toString(tr("儀表板")));
+        }
+        first = false;
+        if (page)
+        {
+            page->load(o[QStringLiteral("page")].toObject());
+            attachPanelHelp(page);
+        }
+    }
+    tabs_->setCurrentIndex(0);
+    log(tr("已開啟專案：%1").arg(path));
+    if (!failed.isEmpty())
+        return tr("專案已載入，但這些裝置無法連線：%1").arg(failed.join(QStringLiteral("、")));
+    return {};
+}
+
+void MainWindow::saveProject()
+{
+    const QString path = QFileDialog::getSaveFileName(this, tr("儲存專案"), QStringLiteral("project.daqproj"), tr("DAQ Studio 專案 (*.daqproj)"));
+    if (path.isEmpty())
+        return;
+    const QString error = saveProjectFile(path);
+    if (!error.isEmpty())
+        QMessageBox::warning(this, tr("無法儲存"), error);
+    else
+        log(tr("專案已儲存：%1").arg(path));
+}
+
+void MainWindow::openProject()
+{
+    const QString path = QFileDialog::getOpenFileName(this, tr("開啟專案"), QString(), tr("DAQ Studio 專案 (*.daqproj)"));
+    if (path.isEmpty())
+        return;
+    const QString error = loadProjectFile(path);
+    if (!error.isEmpty())
+        QMessageBox::warning(this, tr("開啟專案"), error);
+}
+
+void MainWindow::openRecording()
+{
+    const QString path = QFileDialog::getOpenFileName(this, tr("開啟錄製檔"), QString(), tr("錄製檔 (*.csv *.tdms)"));
+    if (path.isEmpty())
+        return;
+    const QString error = openRecordingFile(path);
+    if (!error.isEmpty())
+        QMessageBox::warning(this, tr("無法開啟"), error);
+}
+
+QString MainWindow::openRecordingFile(const QString& path)
+{
+    auto* page = new PlaybackPage(tabs_);
+    const QString error = page->load(path);
+    if (!error.isEmpty())
+    {
+        delete page;
+        log(tr("無法開啟錄製檔：%1").arg(error));
+        return error;
+    }
+    const int index = tabs_->addTab(page, page->title());
+    tabs_->setTabToolTip(index, path);
+    tabs_->setCurrentIndex(index);
+    pages_->setCurrentWidget(tabs_);
+    log(tr("已開啟錄製檔：%1").arg(path));
+    return {};
 }
 
 void MainWindow::addMathChannel()
@@ -318,7 +523,10 @@ void MainWindow::createDocks()
     recordingPanel_->setStartAcquisition([this] { startAcquisition(); });
     connect(recordingPanel_, &RecordingPanel::message, this, &MainWindow::log);
     recordDock_ = addDock(tr("錄製"), "recordDock", recordingPanel_, Qt::BottomDockWidgetArea);
+    alarmPanel_ = new AlarmPanel(*alarms_, this);
+    alarmDock_ = addDock(tr("警報"), "alarmDock", alarmPanel_, Qt::BottomDockWidgetArea);
     tabifyDockWidget(channelDock_, recordDock_);
+    tabifyDockWidget(recordDock_, alarmDock_);
     channelDock_->raise();
 
     learnPanel_ = new LearnPanel(this);
@@ -345,6 +553,13 @@ void MainWindow::createDocks()
 void MainWindow::createActions()
 {
     auto* fileMenu = menuBar()->addMenu(tr("檔案(&F)"));
+    fileMenu->addAction(tr("開啟專案(&P)…"), this, &MainWindow::openProject);
+    auto* saveProjectAction = fileMenu->addAction(tr("儲存專案(&S)…"), this, &MainWindow::saveProject);
+    saveProjectAction->setShortcut(QKeySequence::Save);
+    fileMenu->addSeparator();
+    auto* openAction = fileMenu->addAction(tr("開啟錄製檔(&O)…"), this, &MainWindow::openRecording);
+    openAction->setShortcut(QKeySequence::Open);
+    fileMenu->addSeparator();
     auto* quitAction = fileMenu->addAction(tr("結束(&X)"), this, &QWidget::close);
     quitAction->setShortcut(QKeySequence::Quit);
 
@@ -373,6 +588,7 @@ void MainWindow::createActions()
     stopAction_->setShortcut(QKeySequence(Qt::Key_F6));
 
     auto* viewMenu = menuBar()->addMenu(tr("檢視(&V)"));
+    viewMenu->addAction(tr("新增儀表板分頁"), this, &MainWindow::addDashboardTab);
     auto* addPanelMenu = viewMenu->addMenu(tr("新增顯示面板"));
     for (const auto& t : panelTypes())
     {
@@ -443,7 +659,8 @@ void MainWindow::createStatusBar()
     ratesLabel_ = new QLabel(this);
     ratesLabel_->setProperty("muted", true);
     gapLabel_ = new QLabel(this);
-    for (auto* label : {stateLabel_, ratesLabel_, gapLabel_})
+    alarmLabel_ = new QLabel(this);
+    for (auto* label : {stateLabel_, ratesLabel_, gapLabel_, alarmLabel_})
     {
         label->setContentsMargins(8, 3, 8, 3);
         label->setTextFormat(Qt::RichText);
@@ -900,7 +1117,7 @@ void MainWindow::updateStatus()
     const int devices = tree_->topLevelItemCount();
     const bool running = engine_->running();
     if (pages_)
-        pages_->setCurrentWidget(devices > 0 ? static_cast<QWidget*>(tabs_) : welcome_);
+        pages_->setCurrentWidget(devices > 0 || tabs_->count() > 1 ? static_cast<QWidget*>(tabs_) : welcome_);
     startAction_->setEnabled(devices > 0 && !running);
     stopAction_->setEnabled(running);
     removeAction_->setEnabled(devices > 0);
