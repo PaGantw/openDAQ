@@ -94,6 +94,7 @@ public:
     explicit DaqSession(const QString& modulePath = {}, const QString& logFile = {});
     // Loaded modules and the connection prefixes they accept (for the message log).
     QStringList moduleDiagnostics() const;
+    explicit DaqSession(const daq::InstancePtr& instance);
     ~DaqSession();
 
     DaqSession(const DaqSession&) = delete;
@@ -108,7 +109,10 @@ public:
     // Connects to a device, e.g. "daqref://device0" (simulated) or
     // "daq.lt://192.168.1.10/stream" (WebSocket streaming).
     // Throws std::runtime_error with a readable message on failure.
-    void addDevice(const QString& connectionString);
+    // LT streaming strings (daq.lt://) may omit the port; waits until signals are announced.
+    daq::DevicePtr addDevice(const QString& connectionString);
+    // daq.lt:// without port: openDAQ would use 7414, but e.g. HBK BMX60 streams on port 80.
+    static QString resolveConnectionString(const QString& connectionString);
     void removeDevice(const QString& globalId);
     void removeAllDevices();
 
@@ -127,6 +131,7 @@ private:
 
 QString toQString(const daq::StringPtr& str);
 QString sampleTypeName(daq::SampleType type);
+SignalSnapshot snapshotSignal(const daq::SignalPtr& signal);
 bool isNumericSampleType(daq::SampleType type);
 
 }  // namespace daq_studio

@@ -3,9 +3,13 @@
 //   daq_studio               start the GUI
 //   daq_studio --self-test   headless check: create an openDAQ instance, add a
 //                            simulated device, print its channels, exit 0 on success
+//   daq_studio --diagnose <connection-string>
+//                            headless troubleshooting: list modules and discovered
+//                            devices, connect, read data from every signal
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QTextStream>
 
 #include <cstdio>
@@ -16,6 +20,7 @@
 #endif
 
 #include "core/daq_session.h"
+#include "core/diagnostics.h"
 #include "ui/main_window.h"
 
 namespace
@@ -25,6 +30,22 @@ QString defaultModulePath()
 {
     // openDAQ modules (*.module.dll / *.module.so) are built next to the executable.
     return QCoreApplication::applicationDirPath();
+}
+
+// daq_studio.exe is a GUI program; show text output in the console it was started from.
+// Output that is redirected to a file or pipe is left alone.
+void attachParentConsole()
+{
+#ifdef _WIN32
+    const DWORD type = GetFileType(GetStdHandle(STD_OUTPUT_HANDLE));
+    if (type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE)
+        return;
+    if (AttachConsole(ATTACH_PARENT_PROCESS))
+    {
+        FILE* unused = nullptr;
+        freopen_s(&unused, "CONOUT$", "w", stdout);
+    }
+#endif
 }
 
 int runSelfTest(const QString& modulePath, const QString& connectionString)
@@ -41,14 +62,16 @@ int runSelfTest(const QString& modulePath, const QString& connectionString)
         session.addDevice(connectionString);
 
         int channelCount = 0;
+        int signalCount = 0;
         for (const auto& device : session.devices())
         {
             out << "Device: " << device.name << " [" << device.connectionString << "]\n";
-            for (const auto& channel : device.channels)
+            for (const auto& group : device.groups)
             {
-                ++channelCount;
-                out << "  Channel: " << channel.name << "\n";
-                for (const auto& signal : channel.signalList)
+                if (group.kind == QLatin1String("channel"))
+                    ++channelCount;
+                out << "  " << group.kind << ": " << group.name << "\n";
+                for (const auto& signal : group.signalList)
                 {
                     out << "    Signal: " << signal.name << " (" << signal.sampleType;
                     if (!signal.unit.isEmpty())
@@ -56,13 +79,16 @@ int runSelfTest(const QString& modulePath, const QString& connectionString)
                     if (signal.isDomainSignal)
                         out << ", domain";
                     out << ")\n";
+                    if (!signal.isDomainSignal)
+                        ++signalCount;
                 }
             }
         }
-        out << "Channels found: " << channelCount << "\n";
-        out << (channelCount > 0 ? "SELF-TEST PASSED\n" : "SELF-TEST FAILED: no channels\n");
+        out << "Channels found: " << channelCount << ", signals: " << signalCount << "\n";
+        const bool passed = channelCount > 0 || signalCount > 0;
+        out << (passed ? "SELF-TEST PASSED\n" : "SELF-TEST FAILED: no channels or signals\n");
         out.flush();
-        return channelCount > 0 ? 0 : 1;
+        return passed ? 0 : 1;
     }
     catch (const std::exception& e)
     {
@@ -97,27 +123,36 @@ int main(int argc, char* argv[])
     QCommandLineOption connectOption(QStringLiteral("connect"),
                                      QStringLiteral("Connect to this device when the window opens (can be repeated)."),
                                      QStringLiteral("connection-string"));
-    parser.addOptions({selfTestOption, modulePathOption, deviceOption, connectOption});
+    QCommandLineOption diagnoseOption(QStringLiteral("diagnose"),
+                                      QStringLiteral("List modules and devices, connect, read every signal and exit."),
+                                      QStringLiteral("connection-string"));
+    QCommandLineOption logFileOption(QStringLiteral("log-file"),
+                                     QStringLiteral("openDAQ debug log written by --diagnose (default: temp folder)."),
+                                     QStringLiteral("file"),
+                                     QDir::temp().filePath(QStringLiteral("daq_studio_diagnose.log")));
+    QCommandLineOption startOption(QStringLiteral("start"), QStringLiteral("Start acquisition right after connecting."));
+    parser.addOptions({startOption, selfTestOption, modulePathOption, deviceOption, connectOption, diagnoseOption, logFileOption});
     parser.process(app);
 
     const QString modulePath = parser.isSet(modulePathOption) ? parser.value(modulePathOption) : defaultModulePath();
 
     if (parser.isSet(selfTestOption))
     {
-#ifdef _WIN32
-        // daq_studio.exe is a GUI program; show self-test output in the console it was started from.
-        if (AttachConsole(ATTACH_PARENT_PROCESS))
-        {
-            FILE* unused = nullptr;
-            freopen_s(&unused, "CONOUT$", "w", stdout);
-        }
-#endif
+        attachParentConsole();
         return runSelfTest(modulePath, parser.value(deviceOption));
+    }
+    if (parser.isSet(diagnoseOption))
+    {
+        attachParentConsole();
+        QTextStream out(stdout);
+        return daq_studio::runDiagnose(out, modulePath, parser.value(diagnoseOption), parser.value(logFileOption));
     }
 
     daq_studio::MainWindow window(modulePath);
     window.show();
     for (const auto& connection : parser.values(connectOption))
         window.connectTo(connection);
+    if (parser.isSet(startOption))
+        window.startAcquisition();
     return app.exec();
 }

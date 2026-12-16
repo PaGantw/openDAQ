@@ -168,7 +168,7 @@ void ChannelTableWidget::rebuild()
 void ChannelTableWidget::refreshValues()
 {
     const auto& channels = registry_.channels();
-    if (table_->rowCount() != static_cast<int>(channels.size()) || table_->state() == QAbstractItemView::EditingState)
+    if (table_->rowCount() != static_cast<int>(channels.size()))
         return;
     updating_ = true;
     for (int row = 0; row < static_cast<int>(channels.size()); ++row)

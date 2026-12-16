@@ -23,6 +23,9 @@
 class QLabel;
 class QPlainTextEdit;
 class QTableWidget;
+class QTabWidget;
+class QTimer;
+class QAction;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -30,6 +33,9 @@ namespace daq_studio
 {
 
 class DaqSession;
+class ChannelRegistry;
+class AcquisitionEngine;
+class DashboardPage;
 
 // M0 main window: device tree (left), property view (center), log (bottom).
 // Live plots, recording and analysis are added in later milestones.
@@ -43,6 +49,8 @@ public:
 
     // Connects to a device and refreshes the tree; errors are shown to the user.
     void connectTo(const QString& connectionString);
+    // Starts acquisition of all visible device channels (no-op when already running).
+    void startAcquisition();
 
 private Q_SLOTS:
     void addDevice();
@@ -52,6 +60,10 @@ private Q_SLOTS:
     void refreshTree();
     void showSelectedProperties();
     void showAbout();
+    void toggleAcquisition();
+    void restartIfRunning();
+    void tick();
+    void addPanelToCurrentPage(const QString& typeId);
 
 private:
     void createActions();
@@ -64,6 +76,13 @@ private:
     QTableWidget* properties_ = nullptr;
     QPlainTextEdit* log_ = nullptr;
     QLabel* statusLabel_ = nullptr;
+    std::unique_ptr<ChannelRegistry> registry_;
+    std::unique_ptr<AcquisitionEngine> engine_;
+    QTabWidget* tabs_ = nullptr;
+    QAction* startAction_ = nullptr;
+    QAction* stopAction_ = nullptr;
+    QTimer* timer_ = nullptr;
+    bool restartPending_ = false;
 };
 
 }  // namespace daq_studio
