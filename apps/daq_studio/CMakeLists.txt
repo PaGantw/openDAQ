@@ -3,11 +3,18 @@ set(DAQ_STUDIO_VERSION "0.1.0")
 
 find_package(Qt6 6.4 QUIET COMPONENTS Widgets)
 if (NOT Qt6_FOUND)
+    # Run again without QUIET so CMake prints why Qt could not be loaded.
+    find_package(Qt6 6.4 COMPONENTS Widgets)
+endif()
+if (NOT Qt6_FOUND)
     message(FATAL_ERROR
         "DAQ Studio needs Qt 6 (Widgets), but CMake could not find it.\n"
-        "Point CMake at your Qt install, e.g. on Windows:\n"
-        "    set CMAKE_PREFIX_PATH=D:/Qt/6.12.1/msvc2022_64\n"
-        "or pass -DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/msvc2022_64 to cmake.\n"
+        "  CMAKE_PREFIX_PATH (CMake variable): ${CMAKE_PREFIX_PATH}\n"
+        "  CMAKE_PREFIX_PATH (environment):    $ENV{CMAKE_PREFIX_PATH}\n"
+        "  Qt6_DIR:                            ${Qt6_DIR}\n"
+        "Point CMake at the MSVC build of Qt (the folder that contains bin, lib, include), e.g.\n"
+        "    cmake --preset \"x64/msvc-22/daq-studio\" \"-DCMAKE_PREFIX_PATH=D:/Qt/6.12.0/msvc2022_64\"\n"
+        "If Qt6_DIR above is set to a wrong folder, delete the build folder and configure again.\n"
         "See docs/BUILD_zh-TW.md for step-by-step instructions.")
 endif()
 message(STATUS "DAQ Studio ${DAQ_STUDIO_VERSION}: using Qt ${Qt6_VERSION} from ${Qt6_DIR}")
@@ -49,7 +56,7 @@ endif()
 
 # Make sure the device / function-block modules are built together with the app,
 # so they are next to the executable at run time.
-foreach(module_target IN ITEMS ref_device_module ref_fb_module native_stream_cl_module)
+foreach(module_target IN ITEMS ref_device_module ref_fb_module native_stream_cl_module ws_stream_cl_module)
     if (TARGET daq::${module_target})
         add_dependencies(daq_studio daq::${module_target})
     elseif (TARGET ${module_target})

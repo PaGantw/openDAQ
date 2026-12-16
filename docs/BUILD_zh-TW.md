@@ -69,7 +69,7 @@ git --version
 
 ## 3. 安裝 CMake
 
-openDAQ 需要 **CMake 3.24 以上**。Visual Studio 內建的 CMake 只在 VS 裡能用，我們另外裝一個給命令列使用。
+openDAQ 需要 **CMake 3.24 以上**，實測建議使用 **3.28～3.30**（例如 [3.30.8](https://github.com/Kitware/CMake/releases/tag/v3.30.8)）。CMake 3.31 會在解壓 Boost 時失敗，CMake 4.x 與 openDAQ 內建的 Boost 1.82 不相容。Visual Studio 內建的 CMake 只在 VS 裡能用，我們另外裝一個給命令列使用。
 
 1. 到 <https://cmake.org/download/>，在「Latest Release」下載 **Windows x64 Installer**（檔名類似 `cmake-3.31.x-windows-x86_64.msi`，版本號比這新也可以）。
 2. 安裝時在「Install Options」選 **Add CMake to the system PATH for all users**（或 current user）。
@@ -125,6 +125,8 @@ Qt 線上安裝程式**必須登入 Qt 帳號**才能使用。
 D:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe
 D:\Qt\6.12.1\msvc2022_64\lib\cmake\Qt6\Qt6Config.cmake
 ```
+
+> 若 `lib\cmake\Qt6\Qt6Config.cmake` 不存在，代表只裝到附加模組、沒有裝到 Qt 本體：在安裝程式中請勾選 Qt 版本底下的 **MSVC 2022 64-bit** 主項目（先展開版本、取消整個版本的勾選，再只勾這一項，約 3～6 GB）。
 
 請記下 **`D:\Qt\6.12.1\msvc2022_64`** 這個路徑（版本號換成你的），下一步會用到。
 
@@ -207,8 +209,10 @@ cd openDAQ
 在 `D:\openDAQ` 下執行：
 
 ```bat
-cmake --preset "x64/msvc-22/daq-studio"
+cmake --preset "x64/msvc-22/daq-studio" "-DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/msvc2022_64"
 ```
+
+（`-DCMAKE_PREFIX_PATH=` 把 Qt 路徑直接交給 CMake，可不依賴環境變數；版本號換成你實際安裝的。設定一次後會記在 build 資料夾，之後重跑不用再加。）
 
 - 第一次執行會從網路下載 openDAQ 需要的第三方函式庫（Boost、fmt、spdlog 等），需要幾分鐘，**請保持網路連線**。
 - 若想看看還有哪些 preset：`cmake --list-presets`

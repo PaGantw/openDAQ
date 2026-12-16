@@ -16,6 +16,7 @@
                 "DAQMODULES_REF_FB_MODULE_ENABLE_RENDERER": false,
                 "DAQMODULES_OPENDAQ_CLIENT_MODULE": true,
                 "OPENDAQ_ENABLE_NATIVE_STREAMING": true,
+                "OPENDAQ_ENABLE_WEBSOCKET_STREAMING": true,
                 "OPENDAQ_GENERATE_PYTHON_BINDINGS": false,
                 "OPENDAQ_GENERATE_CSHARP_BINDINGS": false,
                 "OPENDAQ_GENERATE_DELPHI_BINDINGS": false,
