@@ -1,0 +1,112 @@
+// Tests for formulas, filters and the FFT. No openDAQ device needed.
+#include <QCoreApplication>
+
+#include <cmath>
+#include <cstdio>
+
+#include "core/dsp.h"
+#include "core/math_engine.h"
+
+using namespace daq_studio;
+
+static int failures = 0;
+#define CHECK(cond)                                                       \
+    do                                                                    \
+    {                                                                     \
+        if (!(cond))                                                      \
+        {                                                                 \
+            std::printf("FAILED line %d: %s\n", __LINE__, #cond);         \
+            ++failures;                                                   \
+        }                                                                 \
+    } while (0)
+#define NEAR(a, b, tol) CHECK(std::fabs((a) - (b)) <= (tol))
+
+int main(int argc, char** argv)
+{
+    QCoreApplication app(argc, argv);
+
+    // --- expressions
+    {
+        Expression e;
+        CHECK(e.parse(QStringLiteral("a * 2 + b ^ 2"), 2).isEmpty());
+        const double v[2] = {3.0, 4.0};
+        NEAR(e.evaluate(v), 22.0, 1e-12);
+        CHECK(e.parse(QStringLiteral("-sqrt(a*a + b*b) / 2 + max(a, b) - 2^-1"), 2).isEmpty());
+        NEAR(e.evaluate(v), -2.5 + 4.0 - 0.5, 1e-12);
+        CHECK(e.parse(QStringLiteral("2*pi*1e3"), 0).isEmpty());
+        NEAR(e.evaluate(v), 2 * M_PI * 1000, 1e-9);
+        CHECK(!e.parse(QStringLiteral("a +"), 1).isEmpty());
+        CHECK(!e.parse(QStringLiteral("foo(a)"), 1).isEmpty());
+        CHECK(!e.parse(QStringLiteral("c + 1"), 2).isEmpty());  // c has no input
+        CHECK(!e.parse(QStringLiteral("(a"), 1).isEmpty());
+    }
+
+    // --- low-pass: 10 Hz passes, 400 Hz is attenuated (fs = 2 kHz, fc = 50 Hz, 4th order)
+    {
+        const double fs = 2000.0;
+        Filter f(FilterType::LowPass, fs, 50.0, 0.0, 4, 0);
+        double maxLow = 0, maxHigh = 0;
+        for (int i = 0; i < 4000; ++i)
+        {
+            const double t = i / fs;
+            const double y = f.process(std::sin(2 * M_PI * 10 * t));
+            if (i > 2000)
+                maxLow = std::max(maxLow, std::fabs(y));
+        }
+        Filter g(FilterType::LowPass, fs, 50.0, 0.0, 4, 0);
+        for (int i = 0; i < 4000; ++i)
+        {
+            const double y = g.process(std::sin(2 * M_PI * 400 * i / fs));
+            if (i > 2000)
+                maxHigh = std::max(maxHigh, std::fabs(y));
+        }
+        NEAR(maxLow, 1.0, 0.02);
+        CHECK(maxHigh < 0.001);
+    }
+    // --- high-pass removes DC
+    {
+        Filter f(FilterType::HighPass, 1000.0, 5.0, 0.0, 2, 0);
+        double y = 0;
+        for (int i = 0; i < 5000; ++i)
+            y = f.process(3.0);
+        NEAR(y, 0.0, 1e-3);
+    }
+    // --- moving average, integral, derivative
+    {
+        Filter ma(FilterType::MovingAverage, 100.0, 0, 0, 2, 4);
+        double y = 0;
+        for (int i = 0; i < 8; ++i)
+            y = ma.process(i % 2 ? 2.0 : 0.0);
+        NEAR(y, 1.0, 1e-12);
+        Filter in(FilterType::Integral, 10.0, 0, 0, 2, 1);
+        for (int i = 0; i < 101; ++i)
+            y = in.process(2.0);  // 10 s at 2 V
+        NEAR(y, 20.0, 1e-9);
+        Filter d(FilterType::Derivative, 10.0, 0, 0, 2, 1);
+        d.process(0.0);
+        NEAR(d.process(0.5), 5.0, 1e-12);
+    }
+    // --- FFT: 100 Hz sine, amplitude 2, fs = 1024, N = 1024 -> bin 100 has amplitude 2 (Hann window corrected)
+    {
+        const size_t n = 1024;
+        std::vector<double> x(n);
+        for (size_t i = 0; i < n; ++i)
+            x[i] = 5.0 + 2.0 * std::sin(2 * M_PI * 100.0 * static_cast<double>(i) / 1024.0);
+        for (auto w : {FftWindow::Rectangular, FftWindow::Hann, FftWindow::Hamming, FftWindow::Blackman, FftWindow::FlatTop})
+        {
+            const auto spec = amplitudeSpectrum(x.data(), n, w);
+            CHECK(spec.size() == n / 2 + 1);
+            size_t peak = 0;
+            for (size_t k = 1; k < spec.size(); ++k)
+                if (spec[k] > spec[peak])
+                    peak = k;
+            CHECK(peak == 100);
+            NEAR(spec[100], 2.0, 0.01);
+            NEAR(spec[0], 0.0, 1e-9);  // mean removed
+        }
+        CHECK(largestPowerOfTwoAtMost(1000) == 512);
+    }
+
+    std::printf(failures == 0 ? "DSP TEST PASSED\n" : "DSP TEST FAILED\n");
+    return failures == 0 ? 0 : 1;
+}

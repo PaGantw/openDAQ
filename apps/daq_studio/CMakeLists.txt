@@ -37,6 +37,10 @@ set(DAQ_STUDIO_CORE_SOURCES
     src/core/record_writers.cpp
     src/core/recorder.h
     src/core/recorder.cpp
+    src/core/dsp.h
+    src/core/dsp.cpp
+    src/core/math_engine.h
+    src/core/math_engine.cpp
 )
 
 set(DAQ_STUDIO_UI_SOURCES
@@ -111,6 +115,9 @@ enable_testing()
 add_executable(daq_studio_recording_test tests/recording_test.cpp)
 target_link_libraries(daq_studio_recording_test PRIVATE daq_studio_core)
 add_test(NAME daq_studio_recording_test COMMAND daq_studio_recording_test)
+add_executable(daq_studio_dsp_test tests/dsp_test.cpp)
+target_link_libraries(daq_studio_dsp_test PRIVATE daq_studio_core)
+add_test(NAME daq_studio_dsp_test COMMAND daq_studio_dsp_test)
 add_test(NAME daq_studio_self_test COMMAND daq_studio --self-test)
 set_tests_properties(daq_studio_self_test PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
