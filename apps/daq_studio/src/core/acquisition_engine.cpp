@@ -128,18 +128,13 @@ void AcquisitionEngine::publish(const ChannelPtr& channel, const double* t, cons
 void AcquisitionEngine::enqueue(const ChannelPtr& channel, const double* t, const double* v, size_t n)
 {
     constexpr size_t kMaxQueuedSamples = 32u * 1024u * 1024u;  // ~512 MB of times + values in the worst case
-    {
-        std::unique_lock<std::mutex> lock(queueMutex_);
-        if (queuedSamples_ + n <= kMaxQueuedSamples)
-        {
-            queue_.push_back({channel, std::vector<double>(t, t + n), std::vector<double>(v, v + n)});
-            queuedSamples_ += n;
-            lock.unlock();
-            queueCv_.notify_one();
-            return;
-        }
-    }
-    publish(channel, t, v, n);  // queue full: slow down instead of using unlimited memory
+    std::unique_lock<std::mutex> lock(queueMutex_);
+    // Queue full: wait for the dispatcher (keeps the order of the blocks; the device buffers or drops meanwhile).
+    spaceCv_.wait(lock, [&] { return queuedSamples_ + n <= kMaxQueuedSamples || queue_.empty() || stopRequested_; });
+    queue_.push_back({channel, std::vector<double>(t, t + n), std::vector<double>(v, v + n)});
+    queuedSamples_ += n;
+    lock.unlock();
+    queueCv_.notify_one();
 }
 
 void AcquisitionEngine::dispatchLoop()
@@ -153,6 +148,7 @@ void AcquisitionEngine::dispatchLoop()
         Block block = std::move(queue_.front());
         queue_.pop_front();
         queuedSamples_ -= block.t.size();
+        spaceCv_.notify_all();
         lock.unlock();
         publish(block.channel, block.t.data(), block.v.data(), block.t.size());
         lock.lock();
@@ -220,6 +216,10 @@ void AcquisitionEngine::stop()
     if (!thread_.joinable())
         return;
     stopRequested_ = true;
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+    }
+    spaceCv_.notify_all();
     thread_.join();
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
