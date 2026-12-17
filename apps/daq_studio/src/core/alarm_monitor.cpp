@@ -58,16 +58,21 @@ QStringList AlarmMonitor::activeChannels() const
 
 void AlarmMonitor::onSamples(const ChannelPtr& channel, const double* t, const double* v, size_t n)
 {
-    if (!channel->alarmEnabled || n == 0)
+    if (n == 0)
         return;
     const double low = channel->alarmLow;
     const double high = channel->alarmHigh;
-    if (!(high > low))
-        return;  // limits not set up (both 0)
+    // not checked, or limits not set up (both 0)
+    const bool check = channel->alarmEnabled && high > low;
 
     std::vector<AlarmEvent> raised;
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (!check)
+        {
+            states_.erase(channel.get());  // switched off while outside the limits: no longer an alarm
+            return;
+        }
         State& state = states_[channel.get()];
         state.name = channel->name;
         for (size_t i = 0; i < n; ++i)

@@ -20,7 +20,8 @@
 #include <QWidget>
 
 class QLabel;
-class QTableWidget;
+class QTableView;
+class QTimer;
 
 namespace daq_studio
 {
@@ -37,11 +38,17 @@ public:
 
 private Q_SLOTS:
     void rebuild();
+    void updateSummary();
 
 private:
+    class Model;
+
     AlarmMonitor& monitor_;
-    QTableWidget* table_ = nullptr;
+    Model* model_ = nullptr;
+    QTableView* table_ = nullptr;
     QLabel* summary_ = nullptr;
+    QTimer* timer_ = nullptr;
+    bool changed_ = false;
 };
 
 }  // namespace daq_studio

@@ -106,6 +106,15 @@ protected:
             drawGauge(p, QRectF((i % cols) * cw, (i / cols) * ch, cw, ch).adjusted(6, 6, -6, -6), items[static_cast<size_t>(i)]);
     }
 
+public:
+    // Every row keeps enough height to be readable; the page scrolls when there is not enough room
+    void updateHeight()
+    {
+        const int n = std::max(1, static_cast<int>(items.size()));
+        const int cols = std::min(n, std::max(1, width() / 190));
+        setMinimumHeight(std::max(170, (n + cols - 1) / cols * 150));
+    }
+
 private:
     void drawGauge(QPainter& p, const QRectF& r, const Item& it)
     {
@@ -139,8 +148,9 @@ private:
         s.setPointSizeF(std::max(7.0, rad * 0.11));
         p.setFont(s);
         p.setPen(palette().color(QPalette::PlaceholderText));
-        p.drawText(QRectF(c.x() - rad, c.y() + rad * 0.55, rad * 0.6, rad * 0.3), Qt::AlignLeft, num(min));
-        p.drawText(QRectF(c.x() + rad * 0.4, c.y() + rad * 0.55, rad * 0.6, rad * 0.3), Qt::AlignRight, num(max));
+        const double labelHeight = QFontMetricsF(s).height();
+        p.drawText(QRectF(c.x() - rad * 1.15, c.y() + rad * 0.6, rad * 1.1, labelHeight), Qt::AlignLeft, num(min));
+        p.drawText(QRectF(c.x() + rad * 0.05, c.y() + rad * 0.6, rad * 1.1, labelHeight), Qt::AlignRight, num(max));
         p.setPen(it.color);
         s.setBold(true);
         p.setFont(s);
@@ -171,6 +181,7 @@ void GaugePanel::refresh()
         it.valid = c->buffer->latest(t, it.value);
         canvas_->items.push_back(it);
     }
+    canvas_->updateHeight();
     canvas_->update();
 }
 

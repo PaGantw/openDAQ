@@ -111,9 +111,13 @@ QPushButton[link="true"]:hover { text-decoration: underline; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     background: %2; border: 1px solid %4; border-radius: 6px; padding: 4px 8px; selection-background-color: %7; selection-color: %8; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: %7; }
-QLineEdit:disabled, QComboBox:disabled { background: %3; color: %6; }
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled { background: %3; color: %6; }
 QComboBox::drop-down { border: none; width: 22px; }
 QComboBox::down-arrow { image: url({icons}/down.png); width: 12px; height: 12px; }
+QSpinBox::up-button, QDoubleSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; border: none; width: 22px; }
+QSpinBox::down-button, QDoubleSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; border: none; width: 22px; }
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url({icons}/up.png); width: 10px; height: 10px; }
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url({icons}/down.png); width: 10px; height: 10px; }
 QCheckBox::indicator, QAbstractItemView::indicator { width: 15px; height: 15px; border: 1px solid %6; border-radius: 4px; background: %2; }
 QCheckBox::indicator:hover, QAbstractItemView::indicator:hover { border-color: %7; }
 QCheckBox::indicator:checked, QAbstractItemView::indicator:checked { background: %7; border-color: %7; image: url({icons}/check.png); }
@@ -212,6 +216,7 @@ Draw iconPainter(const QString& name)
              p.drawLine(QPointF(7, 7), QPointF(17, 17));
              p.drawLine(QPointF(17, 7), QPointF(7, 17)); }},
         {QStringLiteral("down"), [](QPainter& p) { p.drawPolyline(QPolygonF({{6, 9}, {12, 15}, {18, 9}})); }},
+        {QStringLiteral("up"), [](QPainter& p) { p.drawPolyline(QPolygonF({{6, 15}, {12, 9}, {18, 15}})); }},
         {QStringLiteral("check"), [](QPainter& p) {
              p.setPen(QPen(p.pen().color(), 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
              p.drawPolyline(QPolygonF({{5.5, 12.5}, {10, 17}, {18.5, 7.5}})); }},
@@ -289,7 +294,7 @@ void Theme::apply(bool dark)
     const QString icons = folder.filePath(dark ? QStringLiteral("dark") : QStringLiteral("light"));
     QDir().mkpath(icons);
     for (const auto& image : {std::pair(QStringLiteral("close"), c.textMuted), std::pair(QStringLiteral("float"), c.textMuted),
-                              std::pair(QStringLiteral("down"), c.textMuted), std::pair(QStringLiteral("check"), c.onAccent)})
+                              std::pair(QStringLiteral("down"), c.textMuted), std::pair(QStringLiteral("up"), c.textMuted), std::pair(QStringLiteral("check"), c.onAccent)})
         icon(image.first, image.second).pixmap(72, 72).save(QStringLiteral("%1/%2.png").arg(icons, image.first));
 
     qApp->setStyleSheet(QString::fromLatin1(kStyleSheet).replace(QLatin1String("{icons}"), icons)

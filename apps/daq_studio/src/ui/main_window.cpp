@@ -292,6 +292,7 @@ void MainWindow::restartIfRunning()
         if (!channels.empty())
         {
             math_->reset();
+            alarms_->reset();
             engine_->start(channels);
         }
     });
@@ -470,6 +471,7 @@ QString MainWindow::openRecordingFile(const QString& path)
         log(tr("無法開啟錄製檔：%1").arg(error));
         return error;
     }
+    learnController_->attach(page, QStringLiteral("recording"));
     const int index = tabs_->addTab(page, page->title());
     tabs_->setTabToolTip(index, path);
     tabs_->setCurrentIndex(index);
@@ -812,7 +814,8 @@ void MainWindow::registerHelp()
             if (item)
             {
                 tree_->setCurrentItem(item);
-                menu.addAction(Theme::icon(QStringLiteral("remove")), tr("移除這台裝置"), this, &MainWindow::removeSelectedDevice);
+                menu.addAction(Theme::icon(QStringLiteral("remove")), tr("移除這台裝置"), this, &MainWindow::removeSelectedDevice)
+                    ->setEnabled(allowed(Permission::ManageDevices));
             }
             menu.addAction(addAction_);
             menu.addAction(simulateAction_);
@@ -865,7 +868,8 @@ void MainWindow::registerHelp()
                                  return LearnRequest{QStringLiteral("recording"),
                                                      channels.empty() ? LearnValues() : valuesForChannel(channels.front()->id)};
                              });
-    learnController_->attach(alarmPanel_, QStringLiteral("channel-table"));
+    learnController_->attach(alarmPanel_, QStringLiteral("alarms"));
+    learnController_->attach(sequencePanel_, QStringLiteral("test-sequence"));
     learnController_->attach(statusBar(), QStringLiteral("data-gaps"));
     learnController_->attach(welcome_, QStringLiteral("overview"));
 
@@ -947,7 +951,7 @@ LearnValues MainWindow::valuesForItem(const QTreeWidgetItem* item) const
 
 void MainWindow::addDevice()
 {
-    if (!session_)
+    if (!session_ || !allowed(Permission::ManageDevices))
         return;
     AddDeviceDialog dialog(*session_, this);
     if (dialog.exec() == QDialog::Accepted && !dialog.connectionString().isEmpty())
@@ -956,7 +960,7 @@ void MainWindow::addDevice()
 
 void MainWindow::addSimulatedDevice()
 {
-    if (!session_)
+    if (!session_ || !allowed(Permission::ManageDevices))
         return;
     // The reference device module provides simulated devices daqref://device0 and daqref://device1.
     QStringList connected;
@@ -1000,7 +1004,7 @@ void MainWindow::connectTo(const QString& connectionString)
 
 void MainWindow::removeSelectedDevice()
 {
-    if (!session_)
+    if (!session_ || !allowed(Permission::ManageDevices))
         return;
     auto* item = tree_->currentItem();
     while (item && item->data(0, KindRole).toString() != QLatin1String("device"))
@@ -1150,7 +1154,7 @@ void MainWindow::updateStatus()
         pages_->setCurrentWidget(devices > 0 || tabs_->count() > 1 ? static_cast<QWidget*>(tabs_) : welcome_);
     startAction_->setEnabled(devices > 0 && !running);
     stopAction_->setEnabled(running);
-    removeAction_->setEnabled(devices > 0);
+    removeAction_->setEnabled(devices > 0 && allowed(Permission::ManageDevices));
 
     const auto& colors = Theme::colors();
     const auto dot = [](const QColor& color, const QString& text)
@@ -1219,6 +1223,7 @@ void MainWindow::setCurrentUser(const std::optional<UserInfo>& user)
         recordingPanel_->setEnabled(allowed(Permission::Record));
     if (sequencePanel_)
         sequencePanel_->setEnabled(allowed(Permission::RunSequence));
+    updateStatus();
     if (userLabel_)
         userLabel_->setText(user_ && userStore_ && userStore_->hasUsers() ? tr("使用者：%1（%2）").arg(user_->name, roleName(user_->role)) : QString());
 }
@@ -1277,9 +1282,9 @@ void MainWindow::exportReport()
             data.statRows.push_back({r.name, r.unit, QString::number(r.min, 'g', 6), QString::number(r.max, 'g', 6), QString::number(r.mean, 'g', 6),
                                      QString::number(r.rms, 'g', 6), QString::number(r.pp, 'g', 6), QString::number(r.count)});
     }
-    else if (current)
+    else if (auto* page = qobject_cast<DashboardPage*>(current))
     {
-        data.plot = current->grab().toImage();
+        data.plot = page->picture();
     }
     for (const auto& e : alarms_->events())
         data.alarmLines << QStringLiteral("%1  %2  %3 %4 %5 (%6 %7)")

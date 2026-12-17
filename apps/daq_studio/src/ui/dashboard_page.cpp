@@ -50,6 +50,13 @@ void DashboardPage::removePanel(DashboardPanel* panel)
     relayout();
 }
 
+QImage DashboardPage::picture() const
+{
+    for (auto* panel : panels_)
+        panel->refresh();
+    return content_->grab().toImage();
+}
+
 void DashboardPage::setColumns(int columns)
 {
     columns_ = std::clamp(columns, 1, 4);

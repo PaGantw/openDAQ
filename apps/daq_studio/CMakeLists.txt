@@ -336,9 +336,16 @@ if (WIN32)
 endif()
 add_test(NAME daq_studio_tests COMMAND daq_studio_tests)
 set_tests_properties(daq_studio_tests PROPERTIES TIMEOUT 300)
+
+# Operates all features through the window. Simulated device by default, see the file for using a real one.
+add_executable(daq_studio_feature_check tests/feature_check.cpp ${DAQ_STUDIO_LEARN_QRC})
+target_link_libraries(daq_studio_feature_check PRIVATE daq_studio_ui Qt6::Test)
+add_dependencies(daq_studio_feature_check daq_studio daq_studio_tests)
+add_test(NAME daq_studio_feature_check COMMAND daq_studio_feature_check)
+set_tests_properties(daq_studio_feature_check PROPERTIES TIMEOUT 300)
 if (NOT WIN32)
     # windeployqt does not copy the offscreen plugin, so Windows uses the normal one.
-    set_tests_properties(daq_studio_self_test daq_studio_tests daq_studio_recording_test daq_studio_dsp_test daq_studio_playback_test daq_studio_sequence_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    set_tests_properties(daq_studio_self_test daq_studio_tests daq_studio_feature_check daq_studio_recording_test daq_studio_dsp_test daq_studio_playback_test daq_studio_sequence_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 # Every example must run with its default values.
