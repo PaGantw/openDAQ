@@ -70,26 +70,26 @@
             "displayName": "Build DAQ Studio (MSVC 22, Release)",
             "configurePreset": "x64/msvc-22/daq-studio",
             "configuration": "Release",
-            "targets": [ "daq_studio", "daq_studio_tests" ]
+            "targets": [ "daq_studio", "daq_studio_tests", "daq_studio_feature_check" ]
         },
         {
             "name": "x64/msvc-26/daq-studio",
             "displayName": "Build DAQ Studio (MSVC 26, Release)",
             "configurePreset": "x64/msvc-26/daq-studio",
             "configuration": "Release",
-            "targets": [ "daq_studio", "daq_studio_tests" ]
+            "targets": [ "daq_studio", "daq_studio_tests", "daq_studio_feature_check" ]
         },
         {
             "name": "x64/gcc/daq-studio/release",
             "displayName": "Build DAQ Studio (GCC, Release)",
             "configurePreset": "x64/gcc/daq-studio/release",
-            "targets": [ "daq_studio", "daq_studio_tests" ]
+            "targets": [ "daq_studio", "daq_studio_tests", "daq_studio_feature_check" ]
         },
         {
             "name": "x64/gcc/daq-studio/debug",
             "displayName": "Build DAQ Studio (GCC, Debug)",
             "configurePreset": "x64/gcc/daq-studio/debug",
-            "targets": [ "daq_studio", "daq_studio_tests" ]
+            "targets": [ "daq_studio", "daq_studio_tests", "daq_studio_feature_check" ]
         }
     ]
 }

@@ -6,7 +6,9 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QDoubleSpinBox>
 #include <QPushButton>
+#include <QSettings>
 #include <QScrollBar>
 #include <QTableView>
 #include <QTextStream>
@@ -76,6 +78,42 @@ AlarmPanel::AlarmPanel(AlarmMonitor& monitor, QWidget* parent)
     bar->addWidget(exportButton);
     bar->addWidget(clear);
     layout->addLayout(bar);
+
+    // Hysteresis and delay keep a signal that hovers around a limit from raising hundreds of events
+    QSettings settings;
+    auto* options = new QHBoxLayout;
+    auto* hysteresis = new QDoubleSpinBox(this);
+    hysteresis->setRange(0, 50);
+    hysteresis->setDecimals(1);
+    hysteresis->setSuffix(QStringLiteral(" %"));
+    hysteresis->setValue(settings.value(QStringLiteral("alarm/hysteresis"), 0.0).toDouble());
+    hysteresis->setToolTip(tr("警報解除前，數值要回到界限內多少（上下限間距的百分比）"));
+    auto* delay = new QDoubleSpinBox(this);
+    delay->setRange(0, 3600);
+    delay->setDecimals(2);
+    delay->setSuffix(tr(" 秒"));
+    delay->setValue(settings.value(QStringLiteral("alarm/delay"), 0.0).toDouble());
+    delay->setToolTip(tr("數值要連續超限多久才算警報"));
+    monitor_.setHysteresisPercent(hysteresis->value());
+    monitor_.setDelaySeconds(delay->value());
+    options->addWidget(new QLabel(tr("遲滯"), this));
+    options->addWidget(hysteresis);
+    options->addWidget(new QLabel(tr("延遲"), this));
+    options->addWidget(delay);
+    options->addStretch(1);
+    layout->addLayout(options);
+    connect(hysteresis, &QDoubleSpinBox::valueChanged, this,
+            [this](double v)
+            {
+                monitor_.setHysteresisPercent(v);
+                QSettings().setValue(QStringLiteral("alarm/hysteresis"), v);
+            });
+    connect(delay, &QDoubleSpinBox::valueChanged, this,
+            [this](double v)
+            {
+                monitor_.setDelaySeconds(v);
+                QSettings().setValue(QStringLiteral("alarm/delay"), v);
+            });
 
     model_ = new Model(this);
     table_ = new QTableView(this);

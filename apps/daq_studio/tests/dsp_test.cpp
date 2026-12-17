@@ -145,6 +145,38 @@ int main(int argc, char** argv)
         CHECK(monitor.events().empty());
     }
 
+    // --- alarms with hysteresis and delay: a signal wobbling around the upper limit
+    {
+        ChannelRegistry registry;
+        AlarmMonitor monitor(registry);
+        auto ch = std::make_shared<Channel>();
+        ch->id = QStringLiteral("y");
+        ch->name = QStringLiteral("Y");
+        ch->alarmEnabled = true;
+        ch->alarmLow = -1.0;
+        ch->alarmHigh = 1.0;
+        const double t[10] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+        const double v[10] = {0.9, 1.1, 0.9, 1.1, 0.9, 1.1, 0.9, 0.0, 1.5, 0.0};
+        monitor.onSamples(ch, t, v, 10);
+        CHECK(monitor.events().size() == 8);  // plain: raised and cleared at every wobble, plus the last excursion
+        monitor.clearEvents();
+        monitor.reset();
+        monitor.setHysteresisPercent(10.0);  // span 2 -> must come back below 0.8
+        monitor.onSamples(ch, t, v, 10);
+        CHECK(monitor.events().size() == 4);  // one alarm from t=1 to t=7, another from t=8 to t=9
+        monitor.clearEvents();
+        monitor.reset();
+        monitor.setHysteresisPercent(0.0);
+        monitor.setDelaySeconds(1.5);  // 1.1 never lasts 1.5 s
+        monitor.onSamples(ch, t, v, 10);
+        CHECK(monitor.events().empty());
+        const double t2[4] = {0, 1, 2, 3};
+        const double v2[4] = {0.0, 1.5, 1.6, 1.7};
+        monitor.reset();
+        monitor.onSamples(ch, t2, v2, 4);
+        CHECK(monitor.events().size() == 1 && monitor.events()[0].seconds == 1.0);  // starts at the first sample outside
+    }
+
     std::printf(failures == 0 ? "DSP TEST PASSED\n" : "DSP TEST FAILED\n");
     return failures == 0 ? 0 : 1;
 }

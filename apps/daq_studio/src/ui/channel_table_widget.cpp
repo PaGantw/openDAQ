@@ -1,6 +1,11 @@
 #include "ui/channel_table_widget.h"
 
 #include <QColorDialog>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QLabel>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QMenu>
@@ -236,6 +241,7 @@ void ChannelTableWidget::fillMenu(QMenu& menu, const QPoint& pos)
     menu.addAction(tr("歸零"), this, [channel] { tare(*channel); });
     menu.addAction(tr("清除歸零"), this, [channel] { channel->tare = 0.0; })->setEnabled(channel->tare != 0.0);
     menu.addAction(tr("改變顏色…"), this, [this, channel] { chooseColor(channel); });
+    menu.addAction(tr("兩點校正…"), this, [this, channel] { twoPointCalibration(channel); });
     menu.addAction(tr("縮放還原為 1，偏移還原為 0"), this,
                    [this, channel]
                    {
@@ -244,6 +250,69 @@ void ChannelTableWidget::fillMenu(QMenu& menu, const QPoint& pos)
                        registry_.notifySettingsChanged();
                        rebuild();
                    });
+}
+
+// Two points "now shows X, should show Y" give a new line. It is combined with the current scaling and tare, so the
+// channel shows the real values afterwards and the tare is cleared.
+void ChannelTableWidget::twoPointCalibration(const ChannelPtr& channel)
+{
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("兩點校正：%1").arg(channel->name));
+    auto* form = new QFormLayout(&dlg);
+    form->addRow(new QLabel(tr("輸入兩組「目前顯示的值」和「實際應該是多少」。\n可以先在第一個標準點按「取目前值」，換到第二個標準點再按一次。"), &dlg));
+    auto spin = [&dlg]
+    {
+        auto* s = new QDoubleSpinBox(&dlg);
+        s->setRange(-1e12, 1e12);
+        s->setDecimals(6);
+        return s;
+    };
+    QDoubleSpinBox* shown[2] = {spin(), spin()};
+    QDoubleSpinBox* real[2] = {spin(), spin()};
+    for (int i = 0; i < 2; ++i)
+    {
+        auto* row = new QHBoxLayout;
+        auto* grab = new QPushButton(tr("取目前值"), &dlg);
+        QObject::connect(grab, &QPushButton::clicked, &dlg,
+                         [channel, box = shown[i]]
+                         {
+                             double t, v;
+                             if (!channel->buffer->latest(t, v))
+                                 return;
+                             const auto s = channel->buffer->stats(t - 0.5, t);
+                             box->setValue(s.count > 0 ? s.mean : v);
+                         });
+        row->addWidget(shown[i], 1);
+        row->addWidget(grab);
+        form->addRow(tr("第 %1 點：目前顯示").arg(i + 1), row);
+        form->addRow(tr("第 %1 點：實際值").arg(i + 1), real[i]);
+    }
+    auto* error = new QLabel(&dlg);
+    error->setStyleSheet(QStringLiteral("color:#d32f2f"));
+    form->addRow(error);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("套用"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("取消"));
+    form->addRow(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg,
+                     [&]
+                     {
+                         if (std::fabs(shown[1]->value() - shown[0]->value()) < 1e-12)
+                             error->setText(tr("兩個「目前顯示」的值不能相同"));
+                         else
+                             dlg.accept();
+                     });
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    const double a = (real[1]->value() - real[0]->value()) / (shown[1]->value() - shown[0]->value());
+    const double b = real[0]->value() - a * shown[0]->value();
+    const double oldB = channel->scaleB.load() - channel->tare.load();
+    channel->scaleA = a * channel->scaleA.load();
+    channel->scaleB = a * oldB + b;
+    channel->tare = 0.0;
+    registry_.notifySettingsChanged();
+    rebuild();
 }
 
 void ChannelTableWidget::chooseColor(const ChannelPtr& channel)

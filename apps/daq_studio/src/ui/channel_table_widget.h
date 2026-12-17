@@ -71,6 +71,7 @@ private:
     };
 
     void chooseColor(const ChannelPtr& channel);
+    void twoPointCalibration(const ChannelPtr& channel);
 
     ChannelRegistry& registry_;
     QTableWidget* table_ = nullptr;

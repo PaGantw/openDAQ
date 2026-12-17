@@ -23,6 +23,7 @@
 #include <QPageLayout>
 #include <QPageSize>
 #include <QPainter>
+#include <vector>
 #include <QPdfWriter>
 
 namespace daq_studio
@@ -105,6 +106,33 @@ public:
             drawRow(r, false);
         y_ += 10;
     }
+    // The logos in one row, as high as given (in pixels), centered
+    void logos(const QStringList& paths, double height)
+    {
+        std::vector<QImage> images;
+        double total = 0.0;
+        for (const auto& path : paths)
+        {
+            QImage img(path);
+            if (img.isNull())
+                continue;
+            total += height * img.width() / img.height();
+            images.push_back(img);
+        }
+        if (images.empty())
+            return;
+        const double gap = 36.0;
+        total += gap * (images.size() - 1);
+        ensure(height);
+        double x = left() + (width() - total) / 2;
+        for (const auto& img : images)
+        {
+            const double w = height * img.width() / img.height();
+            p_.drawImage(QRectF(x, y_, w, height), img);
+            x += w + gap;
+        }
+        y_ += height + 18;
+    }
     void image(const QImage& img)
     {
         // as wide as the page, but never higher than one page
@@ -145,6 +173,7 @@ QString writeReportPdf(const QString& path, const ReportData& d)
 
     Flow flow(pdf, p);
     const QColor accent(0x2b, 0x57, 0x9a);
+    flow.logos({QStringLiteral(":/logos/hbk.png"), QStringLiteral(":/logos/tolsolution.png"), QStringLiteral(":/logos/opendaq.png")}, 70);
     flow.heading(d.title.isEmpty() ? QObject::tr("量測報表") : d.title, 22, accent);
     flow.text(QObject::tr("日期：%1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))));
     if (!d.operatorName.isEmpty())

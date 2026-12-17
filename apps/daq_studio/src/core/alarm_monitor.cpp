@@ -75,45 +75,63 @@ void AlarmMonitor::onSamples(const ChannelPtr& channel, const double* t, const d
         }
         State& state = states_[channel.get()];
         state.name = channel->name;
+        const double margin = (high - low) * hysteresisPercent_.load() / 100.0;
+        const double delay = delaySeconds_.load();
+        const auto makeEvent = [&](double time, double value, bool isHigh, bool cleared)
+        {
+            AlarmEvent e;
+            e.time = QDateTime::currentDateTime();
+            e.seconds = time;
+            e.channel = channel->name;
+            e.unit = channel->unit;
+            e.value = value;
+            e.limit = isHigh ? high : low;
+            e.high = isHigh;
+            e.cleared = cleared;
+            return e;
+        };
         for (size_t i = 0; i < n; ++i)
         {
             const bool above = v[i] > high;
             const bool below = v[i] < low;
             if (above || below)
             {
-                if (!state.active)
+                if (state.active)
                 {
-                    state.active = true;
+                    state.worst = state.high ? std::max(state.worst, v[i]) : std::min(state.worst, v[i]);
+                    continue;
+                }
+                if (!state.pending)
+                {
+                    state.pending = true;
+                    state.pendingSince = t[i];
+                    state.pendingWorst = v[i];
                     state.high = above;
-                    state.worst = v[i];
-                    AlarmEvent e;
-                    e.time = QDateTime::currentDateTime();
-                    e.seconds = t[i];
-                    e.channel = channel->name;
-                    e.unit = channel->unit;
-                    e.value = v[i];
-                    e.limit = above ? high : low;
-                    e.high = above;
-                    raised.push_back(e);
                 }
                 else
                 {
-                    state.worst = state.high ? std::max(state.worst, v[i]) : std::min(state.worst, v[i]);
+                    state.pendingWorst = state.high ? std::max(state.pendingWorst, v[i]) : std::min(state.pendingWorst, v[i]);
+                }
+                if (t[i] - state.pendingSince >= delay)
+                {
+                    state.pending = false;
+                    state.active = true;
+                    state.worst = state.pendingWorst;
+                    raised.push_back(makeEvent(state.pendingSince, state.worst, state.high, false));
                 }
             }
             else if (state.active)
             {
-                state.active = false;
-                AlarmEvent e;
-                e.time = QDateTime::currentDateTime();
-                e.seconds = t[i];
-                e.channel = channel->name;
-                e.unit = channel->unit;
-                e.value = state.worst;
-                e.limit = state.high ? high : low;
-                e.high = state.high;
-                e.cleared = true;
-                raised.push_back(e);
+                // Cleared only when well inside the limits (hysteresis)
+                if (v[i] <= high - margin && v[i] >= low + margin)
+                {
+                    state.active = false;
+                    raised.push_back(makeEvent(t[i], state.worst, state.high, true));
+                }
+            }
+            else
+            {
+                state.pending = false;  // back inside before the delay passed: no alarm
             }
         }
         for (const auto& e : raised)

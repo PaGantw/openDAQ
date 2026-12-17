@@ -21,6 +21,7 @@
 #include <QObject>
 #include <QString>
 
+#include <atomic>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -54,6 +55,14 @@ class AlarmMonitor : public QObject, public SampleSink
 public:
     explicit AlarmMonitor(ChannelRegistry& registry, QObject* parent = nullptr);
 
+    // Hysteresis (percent of the span between the limits): after an alarm the value must come back by this much
+    // inside the limits before it is cleared. Delay: the value must stay outside this many seconds before the alarm
+    // is raised. Both 0 = every sample counts.
+    void setHysteresisPercent(double percent) { hysteresisPercent_ = percent; }
+    void setDelaySeconds(double seconds) { delaySeconds_ = seconds; }
+    double hysteresisPercent() const { return hysteresisPercent_; }
+    double delaySeconds() const { return delaySeconds_; }
+
     void reset();  // forget the current state (call when acquisition starts)
     std::vector<AlarmEvent> events() const;
     void clearEvents();
@@ -72,7 +81,12 @@ private:
         bool high = false;
         double worst = 0.0;
         QString name;
+        bool pending = false;     // outside the limits, waiting for the delay to pass
+        double pendingSince = 0.0;
+        double pendingWorst = 0.0;
     };
+    std::atomic<double> hysteresisPercent_{0.0};
+    std::atomic<double> delaySeconds_{0.0};
     ChannelRegistry& registry_;
     mutable std::mutex mutex_;
     std::map<const Channel*, State> states_;

@@ -1,5 +1,7 @@
 #include "ui/main_window.h"
 
+#include <algorithm>
+#include <map>
 #include <QActionGroup>
 #include <QApplication>
 #include <QDateTime>
@@ -44,6 +46,7 @@
 #include "ui/app_options.h"
 #include "ui/alarm_panel.h"
 #include "ui/channel_table_widget.h"
+#include "ui/logo_strip.h"
 #include "ui/math_dialog.h"
 #include "ui/playback_page.h"
 #include "ui/yt_plot_widget.h"
@@ -789,6 +792,8 @@ QWidget* MainWindow::createWelcomePage()
     row->addStretch(1);
     outer->addLayout(row);
     outer->addStretch(2);
+    auto* logos = new LogoStrip(44, page);
+    outer->addWidget(logos, 0, Qt::AlignHCenter);
     return page;
 }
 
@@ -1156,11 +1161,20 @@ void MainWindow::showSelectedProperties()
 
 void MainWindow::showAbout()
 {
-    QMessageBox::about(this,
-                       tr("關於 DAQ Studio"),
-                       tr("<b>DAQ Studio %1</b><br>以 openDAQ SDK %2 與 Qt %3 建置的量測軟體。<br><br>"
-                          "可連線模擬裝置或 openDAQ 網路裝置，即時顯示波形與數值。")
-                           .arg(QApplication::applicationVersion(), DaqSession::sdkVersion(), QString::fromLatin1(qVersion())));
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("關於 DAQ Studio"));
+    auto* layout = new QVBoxLayout(&dlg);
+    layout->addWidget(new LogoStrip(48, &dlg), 0, Qt::AlignHCenter);
+    auto* text = new QLabel(tr("<b>DAQ Studio %1</b><br>以 openDAQ SDK %2 與 Qt %3 建置的量測軟體。<br><br>"
+                               "可連線模擬裝置或 openDAQ 網路裝置，即時顯示波形與數值。")
+                                .arg(QApplication::applicationVersion(), DaqSession::sdkVersion(), QString::fromLatin1(qVersion())),
+                            &dlg);
+    text->setWordWrap(true);
+    layout->addWidget(text);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::accept);
+    dlg.exec();
 }
 
 void MainWindow::log(const QString& message)
@@ -1257,6 +1271,8 @@ void MainWindow::manageUsers()
         return;
     UserManagerDialog dlg(*userStore_, user_ ? user_->name : QString(), this);
     dlg.exec();
+    if (!userStore_->hasUsers())
+        user_.reset();
     setCurrentUser(user_);
 }
 
@@ -1317,10 +1333,41 @@ void MainWindow::exportReport()
     {
         data.plot = page->picture();
     }
-    for (const auto& e : alarms_->events())
-        data.alarmLines << QStringLiteral("%1  %2  %3 %4 %5 (%6 %7)")
-                               .arg(e.time.toString(QStringLiteral("HH:mm:ss")), e.channel, e.cleared ? tr("恢復正常") : (e.high ? tr("超過上限") : tr("低於下限")),
-                                    QString::number(e.value, 'g', 6), e.unit, tr("限值"), QString::number(e.limit, 'g', 6));
+    {
+        // One summary line per channel, then the latest events (a signal near a limit can raise thousands)
+        struct Sum
+        {
+            int high = 0, low = 0;
+            double worstHigh = 0.0, worstLow = 0.0;
+            QString unit;
+        };
+        std::map<QString, Sum> sums;
+        const auto events = alarms_->events();
+        for (const auto& e : events)
+        {
+            if (e.cleared)
+                continue;
+            auto& s = sums[e.channel];
+            s.unit = e.unit;
+            if (e.high)
+                s.worstHigh = s.high++ == 0 ? e.value : std::max(s.worstHigh, e.value);
+            else
+                s.worstLow = s.low++ == 0 ? e.value : std::min(s.worstLow, e.value);
+        }
+        for (const auto& [name, s] : sums)
+            data.alarmLines << tr("%1：超過上限 %2 次（最大 %3 %5）、低於下限 %4 次（最小 %6 %5）")
+                                   .arg(name, QString::number(s.high), QString::number(s.worstHigh, 'g', 6), QString::number(s.low), s.unit, QString::number(s.worstLow, 'g', 6));
+        constexpr size_t MaxListed = 30;
+        if (!events.empty())
+            data.alarmLines << tr("最近的事件（共 %1 筆，列出最後 %2 筆）：").arg(events.size()).arg(std::min(events.size(), MaxListed));
+        for (size_t i = events.size() > MaxListed ? events.size() - MaxListed : 0; i < events.size(); ++i)
+        {
+            const auto& e = events[i];
+            data.alarmLines << QStringLiteral("%1  %2  %3 %4 %5 (%6 %7)")
+                                   .arg(e.time.toString(QStringLiteral("HH:mm:ss")), e.channel, e.cleared ? tr("恢復正常") : (e.high ? tr("超過上限") : tr("低於下限")),
+                                        QString::number(e.value, 'g', 6), e.unit, tr("限值"), QString::number(e.limit, 'g', 6));
+        }
+    }
     if (!sequencePanel_->runner().results().empty())
     {
         data.hasSequence = true;

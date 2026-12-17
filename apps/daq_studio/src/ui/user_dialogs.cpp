@@ -79,9 +79,11 @@ UserManagerDialog::UserManagerDialog(UserStore& store, const QString& currentUse
     auto* role = new QPushButton(tr("變更角色…"), this);
     auto* pw = new QPushButton(tr("重設密碼…"), this);
     auto* del = new QPushButton(tr("刪除"), this);
+    auto* disable = new QPushButton(tr("停用登入…"), this);
     for (auto* b : {add, role, pw, del})
         bar->addWidget(b);
     layout->addLayout(bar);
+    layout->addWidget(disable);
     auto* close = new QDialogButtonBox(QDialogButtonBox::Close, this);
     layout->addWidget(close);
     connect(close, &QDialogButtonBox::rejected, this, &QDialog::accept);
@@ -153,6 +155,16 @@ UserManagerDialog::UserManagerDialog(UserStore& store, const QString& currentUse
                     return;
                 }
                 report(store_.removeUser(n));
+            });
+    connect(disable, &QPushButton::clicked, this,
+            [this, report]
+            {
+                if (QMessageBox::question(this, tr("停用登入"), tr("這會刪除所有使用者，之後啟動程式不再需要登入。要繼續嗎？")) != QMessageBox::Yes)
+                    return;
+                const QString e = store_.clearAll();
+                report(e);
+                if (e.isEmpty())
+                    accept();
             });
     rebuild();
 }

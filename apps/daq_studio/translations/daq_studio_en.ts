@@ -712,6 +712,26 @@
         <source>目前沒有超限的通道（在通道表勾選「檢查上下限」並設定上下限）</source>
         <translation>No channel is out of limits (tick "Check limits" in the channel table and set the limits)</translation>
     </message>
+    <message>
+        <source>遲滯</source>
+        <translation>Hysteresis</translation>
+    </message>
+    <message>
+        <source>延遲</source>
+        <translation>Delay</translation>
+    </message>
+    <message>
+        <source> 秒</source>
+        <translation> s</translation>
+    </message>
+    <message>
+        <source>警報解除前，數值要回到界限內多少（上下限間距的百分比）</source>
+        <translation>How far inside the limits the value must return before the alarm clears (percent of the span between the limits)</translation>
+    </message>
+    <message>
+        <source>數值要連續超限多久才算警報</source>
+        <translation>How long the value must stay outside the limits before an alarm is raised</translation>
+    </message>
 </context>
 <context>
     <name>daq_studio::BarPanel</name>
@@ -869,6 +889,44 @@
         <location filename="../src/ui/channel_table_widget.cpp" line="251" />
         <source>選擇 %1 的顏色</source>
         <translation>Choose the color of %1</translation>
+    </message>
+    <message>
+        <source>兩點校正…</source>
+        <translation>Two-point calibration…</translation>
+    </message>
+    <message>
+        <source>兩點校正：%1</source>
+        <translation>Two-point calibration: %1</translation>
+    </message>
+    <message>
+        <source>輸入兩組「目前顯示的值」和「實際應該是多少」。
+可以先在第一個標準點按「取目前值」，換到第二個標準點再按一次。</source>
+        <translation>Enter two pairs of "value shown now" and "what it should be".
+Press "Take current value" at the first reference point, then again at the second.</translation>
+    </message>
+    <message>
+        <source>取目前值</source>
+        <translation>Take current value</translation>
+    </message>
+    <message>
+        <source>第 %1 點：目前顯示</source>
+        <translation>Point %1: shown now</translation>
+    </message>
+    <message>
+        <source>第 %1 點：實際值</source>
+        <translation>Point %1: actual value</translation>
+    </message>
+    <message>
+        <source>套用</source>
+        <translation>Apply</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>兩個「目前顯示」的值不能相同</source>
+        <translation>The two "shown now" values must differ</translation>
     </message>
 </context>
 <context>
@@ -1964,6 +2022,14 @@ How to build it is described in README.md.</translation>
         <source>已產生報表：%1</source>
         <translation>Report created: %1</translation>
     </message>
+    <message>
+        <source>%1：超過上限 %2 次（最大 %3 %5）、低於下限 %4 次（最小 %6 %5）</source>
+        <translation>%1: above upper limit %2 times (max %3 %5), below lower limit %4 times (min %6 %5)</translation>
+    </message>
+    <message>
+        <source>最近的事件（共 %1 筆，列出最後 %2 筆）：</source>
+        <translation>Latest events (%1 in total, last %2 shown):</translation>
+    </message>
 </context>
 <context>
     <name>daq_studio::MathDialog</name>
@@ -2782,6 +2848,18 @@ they become a, b, c…)</translation>
         <source>不能刪除目前登入的使用者</source>
         <translation>The user who is logged in cannot be deleted</translation>
     </message>
+    <message>
+        <source>停用登入…</source>
+        <translation>Disable login…</translation>
+    </message>
+    <message>
+        <source>停用登入</source>
+        <translation>Disable login</translation>
+    </message>
+    <message>
+        <source>這會刪除所有使用者，之後啟動程式不再需要登入。要繼續嗎？</source>
+        <translation>This deletes all users, and the program will start without login. Continue?</translation>
+    </message>
 </context>
 <context>
     <name>daq_studio::ValueTile</name>
@@ -2927,6 +3005,13 @@ they become a, b, c…)</translation>
 
 Add a device and press "Start acquisition", or tick the channels you want in the channel table
 </translation>
+    </message>
+</context>
+<context>
+    <name>daq_studio::LogoStrip</name>
+    <message>
+        <source>HBK、Tolsolution、openDAQ 標誌</source>
+        <translation>HBK, Tolsolution and openDAQ logos</translation>
     </message>
 </context>
 </TS>
