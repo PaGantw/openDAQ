@@ -13,6 +13,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSettings>
+#include <QStorageInfo>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
@@ -102,6 +103,41 @@ RecordingPanel::RecordingPanel(ChannelRegistry& registry, AcquisitionEngine& eng
     grid->addWidget(new QLabel(tr("觸發後"), this), row, 2);
     grid->addWidget(post_, row, 3);
 
+    // long recordings and file contents (all optional, off or default-on as noted)
+    splitSeconds_ = new QDoubleSpinBox(this);
+    splitSeconds_->setRange(0.0, 1e7);
+    splitSeconds_->setDecimals(0);
+    splitSeconds_->setSuffix(tr(" 秒"));
+    splitSeconds_->setSpecialValueText(tr("不分段"));
+    splitSeconds_->setToolTip(tr("每隔這段時間就換一個新檔案（_part001、_part002…），長時間錄製時單一檔案不會太大"));
+    splitMegabytes_ = new QDoubleSpinBox(this);
+    splitMegabytes_->setRange(0.0, 1e6);
+    splitMegabytes_->setDecimals(0);
+    splitMegabytes_->setSuffix(tr(" MB"));
+    splitMegabytes_->setSpecialValueText(tr("不分段"));
+    splitMegabytes_->setToolTip(tr("檔案超過這個大小就換新檔案"));
+    minFreeMegabytes_ = new QDoubleSpinBox(this);
+    minFreeMegabytes_->setRange(0.0, 1e7);
+    minFreeMegabytes_->setDecimals(0);
+    minFreeMegabytes_->setSuffix(tr(" MB"));
+    minFreeMegabytes_->setSpecialValueText(tr("不檢查"));
+    minFreeMegabytes_->setToolTip(tr("硬碟剩餘空間低於這個值就自動停止錄製，避免寫滿硬碟"));
+    writeInfo_ = new QCheckBox(tr("寫入測量資訊（設備、通道、縮放、Tare）"), this);
+    writeInfo_->setChecked(true);
+    writeInfo_->setToolTip(tr("另存 _info.json；HDF5 檔案內也會附上同樣的資訊"));
+    freeSpace_ = new QLabel(this);
+    ++row;
+    grid->addWidget(new QLabel(tr("依時間分段"), this), row, 0);
+    grid->addWidget(splitSeconds_, row, 1);
+    grid->addWidget(new QLabel(tr("依大小分段"), this), row, 2);
+    grid->addWidget(splitMegabytes_, row, 3);
+    ++row;
+    grid->addWidget(new QLabel(tr("剩餘空間下限"), this), row, 0);
+    grid->addWidget(minFreeMegabytes_, row, 1);
+    grid->addWidget(freeSpace_, row, 2, 1, 3);
+    ++row;
+    grid->addWidget(writeInfo_, row, 0, 1, 5);
+
     ++row;
     button_ = new QPushButton(tr("● 開始錄製"), this);
     status_ = new QLabel(tr("尚未錄製"), this);
@@ -146,6 +182,10 @@ void RecordingPanel::loadSettings()
     csv_->setChecked(s.value(QStringLiteral("recording/csv"), true).toBool());
     tdms_->setChecked(s.value(QStringLiteral("recording/tdms"), false).toBool());
     hdf5_->setChecked(hdf5Supported() && s.value(QStringLiteral("recording/hdf5"), false).toBool());
+    splitSeconds_->setValue(s.value(QStringLiteral("recording/splitSeconds"), 0.0).toDouble());
+    splitMegabytes_->setValue(s.value(QStringLiteral("recording/splitMB"), 0.0).toDouble());
+    minFreeMegabytes_->setValue(s.value(QStringLiteral("recording/minFreeMB"), 0.0).toDouble());
+    writeInfo_->setChecked(s.value(QStringLiteral("recording/writeInfo"), true).toBool());
     duration_->setValue(s.value(QStringLiteral("recording/duration"), 0.0).toDouble());
     level_->setValue(s.value(QStringLiteral("recording/level"), 0.0).toDouble());
     pre_->setValue(s.value(QStringLiteral("recording/pre"), 0.5).toDouble());
@@ -161,6 +201,10 @@ void RecordingPanel::saveSettings() const
     s.setValue(QStringLiteral("recording/csv"), csv_->isChecked());
     s.setValue(QStringLiteral("recording/tdms"), tdms_->isChecked());
     s.setValue(QStringLiteral("recording/hdf5"), hdf5_->isChecked());
+    s.setValue(QStringLiteral("recording/splitSeconds"), splitSeconds_->value());
+    s.setValue(QStringLiteral("recording/splitMB"), splitMegabytes_->value());
+    s.setValue(QStringLiteral("recording/minFreeMB"), minFreeMegabytes_->value());
+    s.setValue(QStringLiteral("recording/writeInfo"), writeInfo_->isChecked());
     s.setValue(QStringLiteral("recording/duration"), duration_->value());
     s.setValue(QStringLiteral("recording/level"), level_->value());
     s.setValue(QStringLiteral("recording/pre"), pre_->value());
@@ -206,6 +250,10 @@ void RecordingPanel::toggle()
     s.csv = csv_->isChecked();
     s.tdms = tdms_->isChecked();
     s.hdf5 = hdf5_->isChecked();
+    s.splitSeconds = splitSeconds_->value();
+    s.splitBytes = static_cast<qint64>(splitMegabytes_->value() * 1024.0 * 1024.0);
+    s.minFreeBytes = static_cast<qint64>(minFreeMegabytes_->value() * 1024.0 * 1024.0);
+    s.writeInfo = writeInfo_->isChecked();
     s.maxSeconds = duration_->value();
     s.triggered = triggered_->isChecked();
     s.triggerChannelId = triggerChannel_->currentData().toString();
@@ -243,9 +291,15 @@ void RecordingPanel::stopNow()
 
 void RecordingPanel::update()
 {
+    if (!freeSpaceClock_.isValid() || freeSpaceClock_.elapsed() > 2000)
+    {
+        freeSpaceClock_.restart();
+        const QStorageInfo storage(folder_->text().isEmpty() ? QDir::homePath() : folder_->text());
+        freeSpace_->setText(storage.isValid() ? tr("目前剩餘 %1 GB").arg(static_cast<double>(storage.bytesAvailable()) / 1073741824.0, 0, 'f', 1) : QString());
+    }
     const auto state = recorder_.state();
     const bool idle = state == Recorder::State::Idle;
-    for (QWidget* w : std::initializer_list<QWidget*>{folder_, baseName_, csv_, tdms_, hdf5_, duration_, triggered_, triggerChannel_, level_, edge_, pre_, post_})
+    for (QWidget* w : std::initializer_list<QWidget*>{folder_, baseName_, csv_, tdms_, hdf5_, splitSeconds_, splitMegabytes_, minFreeMegabytes_, writeInfo_, duration_, triggered_, triggerChannel_, level_, edge_, pre_, post_})
         w->setEnabled(idle);
     const bool trig = triggered_->isChecked();
     for (QWidget* w : std::initializer_list<QWidget*>{triggerChannel_, level_, edge_, pre_, post_})

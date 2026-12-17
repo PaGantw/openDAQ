@@ -1,5 +1,7 @@
 #include "ui/yt_plot_widget.h"
 
+#include "ui/app_options.h"
+
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -259,11 +261,13 @@ void YtPlotWidget::paintEvent(QPaintEvent*)
     {
         auto& pr = prepared[i];
         const auto& buffer = channels_[i]->buffer;
-        buffer->copyRange(t0, t1, pr.t, pr.v, static_cast<size_t>(bins) * 3);
+        const bool everyPoint = AppOptions::instance().allPoints();
+        const size_t pointLimit = everyPoint ? static_cast<size_t>(AppOptions::instance().maxPoints()) : static_cast<size_t>(bins) * 3;
+        buffer->copyRange(t0, t1, pr.t, pr.v, pointLimit);
         if (pr.t.empty())
             continue;
         pr.hasData = true;
-        pr.polyline = pr.t.size() < static_cast<size_t>(bins) * 2;
+        pr.polyline = everyPoint ? pr.t.size() < pointLimit : pr.t.size() < static_cast<size_t>(bins) * 2;
 
         double lo = inf, hi = -inf;
         if (pr.polyline)
@@ -345,7 +349,7 @@ void YtPlotWidget::paintEvent(QPaintEvent*)
 
         // [learn:draw-signal]
         const auto& pr = prepared[i];
-        const auto gaps = channel->buffer->gaps(t0, t1);
+        const auto gaps = AppOptions::instance().showGaps() ? channel->buffer->gaps(t0, t1) : std::vector<std::pair<double, double>>{};
         p.save();
         p.setClipRect(lane.adjusted(1, 1, 0, 0));
         p.setPen(QPen(channel->color, 1.3));

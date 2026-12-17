@@ -22,6 +22,8 @@
 #include <QStringList>
 
 #include <atomic>
+#include <chrono>
+#include <limits>
 #include <deque>
 #include <map>
 #include <memory>
@@ -44,6 +46,15 @@ struct RecordSettings
 
     double maxSeconds = 0.0;  // 0 = until stopped
     qint64 maxBytes = 0;      // 0 = unlimited (per format)
+
+    // Long recordings: start a new file (..._part002) every splitSeconds / splitBytes (0 = off). The parts are
+    // cut at the same time for all channels, so no sample is lost between them.
+    double splitSeconds = 0.0;
+    qint64 splitBytes = 0;
+    // Stop with a message when the free space of the folder's drive falls below this (0 = do not check).
+    qint64 minFreeBytes = 0;
+    // Write <name>_info.json (device, channels, scaling, settings) next to the data; HDF5 files also hold it inside.
+    bool writeInfo = true;
 
     // Triggered recording: wait for the trigger, keep preSeconds before and record postSeconds after it.
     bool triggered = false;
@@ -87,11 +98,30 @@ private:
     {
         std::deque<double> t, v;
     };
-    QString openWriters();
-    void closeWriters();
+    struct Grid
+    {
+        bool started = false;
+        double lastT = 0.0;
+    };
+    // One set of files (one per format). With splitting, the old part stays open until every channel has passed
+    // its end time while the next part already receives the later samples.
+    struct Part
+    {
+        std::vector<std::unique_ptr<RecordWriter>> writers;
+        std::vector<Grid> grid;
+        std::vector<char> passed;
+        double baseT = 0.0;  // relative time of the first sample in the files
+        double endT = std::numeric_limits<double>::infinity();
+        qint64 bytes() const;
+    };
+    QString openPart(double baseT);
+    void closeAll();
+    QString infoJson(double startUnix) const;
+    void routeSamples(int idx, const double* t, const double* v, size_t n);
+    void closeFinishedParts();
     // Writes samples on the channel's even time grid: empty values (NaN) replace missing samples, so the
     // channels stay aligned with each other and the time stays correct in formats without a time column.
-    void writeSamples(int idx, const double* t, const double* v, size_t n);
+    void writeSamples(Part& part, int idx, const double* t, const double* v, size_t n);
     bool checkErrors();  // stops the recording and returns true when it cannot continue
     void finishLocked();
 
@@ -104,18 +134,17 @@ private:
     RecordSettings settings_;
     std::vector<ChannelPtr> channels_;
     std::map<const Channel*, int> indexOf_;
-    std::vector<std::unique_ptr<RecordWriter>> writers_;
+    std::deque<Part> parts_;
+    qint64 closedBytes_ = 0;
+    int partNumber_ = 0;
+    double latestRel_ = 0.0;
+    std::chrono::steady_clock::time_point lastSpaceCheck_;
     std::vector<Pre> pre_;
     std::vector<double> lastT_;
     std::vector<bool> reachedLimit_;
-    struct Grid
-    {
-        bool started = false;
-        double lastT = 0.0;
-    };
-    std::vector<Grid> grid_;
     double baseT_ = 0.0;  // relative time of the first sample in the file
     bool gapTooLong_ = false;
+    bool splitFailed_ = false;
     QString basePath_;
     QStringList files_;
 

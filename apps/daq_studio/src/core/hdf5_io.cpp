@@ -163,6 +163,8 @@ public:
             return QStringLiteral("無法建立 HDF5 檔案：%1").arg(full);
         files_ << full;
         bool ok = setStringAttr(file_, "format", QStringLiteral("daq-studio-recording")) && setDoubleAttr(file_, "start_unix_time", startUnixTime);
+        if (!info_.isEmpty())
+            ok = setStringAttr(file_, "info_json", info_) && ok;
         // remember the order of creation so channels come back in the order they were recorded
         const hid_t gcpl = H5Pcreate(H5P_GROUP_CREATE);
         H5Pset_link_creation_order(gcpl, H5P_CRT_ORDER_TRACKED | H5P_CRT_ORDER_INDEXED);
@@ -229,11 +231,13 @@ public:
         }
     }
 
+    void setInfo(const QString& json) override { info_ = json; }
     QStringList files() const override { return files_; }
     qint64 bytesWritten() const override { return bytes_; }
     bool failed() const override { return failed_; }
 
 private:
+    QString info_;
     hid_t file_ = -1;
     std::vector<hid_t> time_, value_;
     std::vector<hsize_t> counts_;

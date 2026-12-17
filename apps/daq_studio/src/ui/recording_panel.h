@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <QElapsedTimer>
 #include <QString>
 #include <QWidget>
 
@@ -76,6 +77,12 @@ private:
     QCheckBox* csv_ = nullptr;
     QCheckBox* tdms_ = nullptr;
     QCheckBox* hdf5_ = nullptr;
+    QDoubleSpinBox* splitSeconds_ = nullptr;
+    QDoubleSpinBox* splitMegabytes_ = nullptr;
+    QDoubleSpinBox* minFreeMegabytes_ = nullptr;
+    QCheckBox* writeInfo_ = nullptr;
+    QLabel* freeSpace_ = nullptr;
+    QElapsedTimer freeSpaceClock_;
     QDoubleSpinBox* duration_ = nullptr;
     QCheckBox* triggered_ = nullptr;
     QComboBox* triggerChannel_ = nullptr;

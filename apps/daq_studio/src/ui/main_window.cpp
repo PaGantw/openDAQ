@@ -40,6 +40,7 @@
 #include "core/recorder.h"
 #include "core/daq_session.h"
 #include "ui/add_device_dialog.h"
+#include "ui/app_options.h"
 #include "ui/alarm_panel.h"
 #include "ui/channel_table_widget.h"
 #include "ui/math_dialog.h"
@@ -470,6 +471,7 @@ QString MainWindow::openRecordingFile(const QString& path)
         log(tr("無法開啟錄製檔：%1").arg(error));
         return error;
     }
+    learnController_->attach(page, QStringLiteral("playback"));
     const int index = tabs_->addTab(page, page->title());
     tabs_->setTabToolTip(index, path);
     tabs_->setCurrentIndex(index);
@@ -627,6 +629,7 @@ void MainWindow::createActions()
     for (auto* dock : {deviceDock_, propertyDock_, channelDock_, recordDock_, alarmDock_, sequenceDock_, logDock_, learnDock_})
         viewMenu->addAction(dock->toggleViewAction());
     viewMenu->addSeparator();
+    viewMenu->addAction(tr("顯示選項…"), this, [this] { showOptionsDialog(this); });
     themeAction_ = viewMenu->addAction(tr("深色主題"));
     themeAction_->setCheckable(true);
     themeAction_->setChecked(Theme::instance().dark());
@@ -865,7 +868,8 @@ void MainWindow::registerHelp()
                                  return LearnRequest{QStringLiteral("recording"),
                                                      channels.empty() ? LearnValues() : valuesForChannel(channels.front()->id)};
                              });
-    learnController_->attach(alarmPanel_, QStringLiteral("channel-table"));
+    learnController_->attach(alarmPanel_, QStringLiteral("alarms"));
+    learnController_->attach(sequencePanel_, QStringLiteral("test-sequence"));
     learnController_->attach(statusBar(), QStringLiteral("data-gaps"));
     learnController_->attach(welcome_, QStringLiteral("overview"));
 
@@ -1272,10 +1276,18 @@ void MainWindow::exportReport()
     {
         data.sourceFile = playback->path();
         data.plot = playback->plot()->grab().toImage();
+        const bool gapStats = AppOptions::instance().gapStatistics();
         data.statHeader = {tr("通道"), tr("單位"), tr("最小"), tr("最大"), tr("平均"), tr("RMS"), tr("峰對峰"), tr("點數")};
+        if (gapStats)
+            data.statHeader << tr("缺漏次數") << tr("缺漏時間");
         for (const auto& r : playback->rows())
-            data.statRows.push_back({r.name, r.unit, QString::number(r.min, 'g', 6), QString::number(r.max, 'g', 6), QString::number(r.mean, 'g', 6),
-                                     QString::number(r.rms, 'g', 6), QString::number(r.pp, 'g', 6), QString::number(r.count)});
+        {
+            QStringList row{r.name, r.unit, QString::number(r.min, 'g', 6), QString::number(r.max, 'g', 6), QString::number(r.mean, 'g', 6),
+                            QString::number(r.rms, 'g', 6), QString::number(r.pp, 'g', 6), QString::number(r.count)};
+            if (gapStats)
+                row << QString::number(r.gapCount) << tr("%1 s").arg(r.gapSeconds, 0, 'f', 3);
+            data.statRows.push_back(row);
+        }
     }
     else if (current)
     {

@@ -54,6 +54,8 @@ public:
         double a = 0, b = 0, min = 0, max = 0, mean = 0, rms = 0, pp = 0;
         bool hasA = false, hasB = false;
         size_t count = 0;
+        size_t gapCount = 0;     // missing-data intervals in the range
+        double gapSeconds = 0.0; // total duration of the missing data in the range
     };
     std::vector<Row> rows() const;
     YtPlotWidget* plot() const { return plot_; }

@@ -48,6 +48,8 @@ public:
     // rate must deliver the same evenly spaced times; the recorder passes NaN where samples are missing.
     virtual void append(int channel, const double* t, const double* v, size_t n) = 0;
     virtual void close() = 0;
+    // Optional description of the measurement (JSON text); formats that can hold it store it in the file.
+    virtual void setInfo(const QString&) {}
     virtual QStringList files() const = 0;
     virtual qint64 bytesWritten() const = 0;
     virtual bool failed() const = 0;  // a write did not succeed, e.g. the disk is full

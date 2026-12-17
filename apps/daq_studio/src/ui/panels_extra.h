@@ -38,7 +38,7 @@ public:
     explicit GaugePanel(const AppContext& context, QWidget* parent = nullptr);
     QString typeId() const override { return QStringLiteral("gauge"); }
     QString typeName() const override { return tr("指針儀表"); }
-    QString learnTopic() const override { return QStringLiteral("numeric"); }
+    QString learnTopic() const override { return QStringLiteral("gauge-bar-xy"); }
     void refresh() override;
     void configure() override;
     QJsonObject save() const override;
@@ -60,7 +60,7 @@ public:
     explicit BarPanel(const AppContext& context, QWidget* parent = nullptr);
     QString typeId() const override { return QStringLiteral("bar"); }
     QString typeName() const override { return tr("長條圖"); }
-    QString learnTopic() const override { return QStringLiteral("numeric"); }
+    QString learnTopic() const override { return QStringLiteral("gauge-bar-xy"); }
     void refresh() override;
     void configure() override;
     QJsonObject save() const override;
@@ -82,7 +82,7 @@ public:
     explicit XyPanel(const AppContext& context, QWidget* parent = nullptr);
     QString typeId() const override { return QStringLiteral("xy"); }
     QString typeName() const override { return tr("X-Y 圖"); }
-    QString learnTopic() const override { return QStringLiteral("plot"); }
+    QString learnTopic() const override { return QStringLiteral("gauge-bar-xy"); }
     void refresh() override;
     QJsonObject save() const override;
     void load(const QJsonObject& json) override;
@@ -102,7 +102,7 @@ public:
     explicit FftPanel(const AppContext& context, QWidget* parent = nullptr);
     QString typeId() const override { return QStringLiteral("fft"); }
     QString typeName() const override { return tr("頻譜 (FFT)"); }
-    QString learnTopic() const override { return QStringLiteral("plot"); }
+    QString learnTopic() const override { return QStringLiteral("spectrum"); }
     void refresh() override;
     QJsonObject save() const override;
     void load(const QJsonObject& json) override;

@@ -88,6 +88,8 @@ set(DAQ_STUDIO_UI_SOURCES
     src/ui/panel_factory.cpp
     src/ui/alarm_panel.h
     src/ui/alarm_panel.cpp
+    src/ui/app_options.h
+    src/ui/app_options.cpp
     src/ui/sequence_panel.h
     src/ui/sequence_panel.cpp
     src/ui/user_dialogs.h

@@ -1,6 +1,9 @@
 // Self-contained test for the recorder (CSV / TDMS, manual and triggered). No openDAQ device needed.
 #include <QCoreApplication>
 #include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -132,6 +135,66 @@ int main(int argc, char** argv)
                 NEAR(loaded[1].v[1500], 1.5, 1e-9);
                 NEAR(loaded[0].t[250], 0.25, 1e-9);
             }
+        }
+    }
+
+    // --- splitting long recordings into parts: no sample may be lost or doubled at the cuts
+    for (const bool bySize : {false, true})
+    {
+        Recorder rec;
+        RecordSettings s;
+        s.folder = folder;
+        s.baseName = bySize ? QStringLiteral("splitsize") : QStringLiteral("splittime");
+        s.csv = true;
+        s.hdf5 = hdf5Supported();
+        s.writeInfo = true;
+        if (bySize)
+            s.splitBytes = 20000;
+        else
+            s.splitSeconds = 1.0;
+        CHECK(rec.start(ch, s).isEmpty());
+        feed(rec, ch, 3.5);
+        rec.stop();
+        std::vector<const char*> patterns = {bySize ? "splitsize_*_part*.csv" : "splittime_*_part*.csv"};
+        if (hdf5Supported())
+            patterns.push_back(bySize ? "splitsize_*_part*.h5" : "splittime_*_part*.h5");
+        for (const char* pattern : patterns)
+        {
+            auto names = QDir(folder).entryList({QString::fromLatin1(pattern)}, QDir::Files, QDir::Name);
+            CHECK(names.size() >= 2);
+            if (!bySize)
+                CHECK(names.size() == 4);
+            std::vector<double> times, values;
+            for (const auto& name : names)
+            {
+                std::vector<LoadedChannel> loaded;
+                CHECK(readRecording(QDir(folder).filePath(name), loaded).isEmpty());
+                if (loaded.size() != 2)
+                    continue;
+                CHECK(loaded[0].t.size() == loaded[1].t.size());
+                times.insert(times.end(), loaded[1].t.begin(), loaded[1].t.end());
+                values.insert(values.end(), loaded[1].v.begin(), loaded[1].v.end());
+            }
+            CHECK(times.size() == 3500);
+            double worst = 0.0;
+            for (size_t i = 0; i < times.size(); ++i)
+                worst = std::max(worst, std::fabs(values[i] - times[i]));  // ramp: value == time
+            NEAR(worst, 0.0, 1e-6);
+            for (size_t i = 1; i < times.size(); ++i)
+                if (std::fabs(times[i] - times[i - 1] - 0.001) > 1e-6)
+                {
+                    CHECK(false);
+                    break;
+                }
+        }
+        const auto infos = QDir(folder).entryList({bySize ? "splitsize_*_info.json" : "splittime_*_info.json"});
+        CHECK(!infos.isEmpty());
+        if (!infos.isEmpty())
+        {
+            QFile f(QDir(folder).filePath(infos.first()));
+            CHECK(f.open(QIODevice::ReadOnly));
+            const auto doc = QJsonDocument::fromJson(f.readAll());
+            CHECK(doc.object()[QStringLiteral("channels")].toArray().size() == 2);
         }
     }
 

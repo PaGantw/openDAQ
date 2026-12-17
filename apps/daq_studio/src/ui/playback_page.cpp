@@ -1,5 +1,7 @@
 #include "ui/playback_page.h"
 
+#include "ui/app_options.h"
+
 #include <QCheckBox>
 #include <QFile>
 #include <QFileDialog>
@@ -64,9 +66,9 @@ PlaybackPage::PlaybackPage(QWidget* parent)
     segment_ = new QLabel(this);
     layout->addWidget(segment_);
 
-    table_ = new QTableWidget(0, 10, this);
+    table_ = new QTableWidget(0, 12, this);
     table_->setHorizontalHeaderLabels(
-        {tr("通道"), tr("單位"), tr("游標 A"), tr("游標 B"), tr("B − A"), tr("最小"), tr("最大"), tr("平均"), tr("RMS"), tr("峰峰值")});
+        {tr("通道"), tr("單位"), tr("游標 A"), tr("游標 B"), tr("B − A"), tr("最小"), tr("最大"), tr("平均"), tr("RMS"), tr("峰峰值"), tr("缺漏次數"), tr("缺漏時間")});
     table_->verticalHeader()->setVisible(false);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->setSelectionMode(QAbstractItemView::NoSelection);
@@ -77,6 +79,15 @@ PlaybackPage::PlaybackPage(QWidget* parent)
     connect(fitButton, &QPushButton::clicked, this, &PlaybackPage::fit);
     connect(clear, &QPushButton::clicked, plot_, &YtPlotWidget::clearCursors);
     connect(exportButton, &QPushButton::clicked, this, &PlaybackPage::exportSegment);
+    const auto applyOptions = [this]
+    {
+        const bool stats = AppOptions::instance().gapStatistics();
+        table_->setColumnHidden(10, !stats);
+        table_->setColumnHidden(11, !stats);
+        plot_->update();
+    };
+    applyOptions();
+    connect(&AppOptions::instance(), &AppOptions::changed, this, applyOptions);
     connect(plot_, &YtPlotWidget::cursorsChanged, this, &PlaybackPage::updateTable);
     connect(plot_, &YtPlotWidget::viewChanged, this, &PlaybackPage::updateTable);
 }
@@ -160,6 +171,11 @@ std::vector<PlaybackPage::Row> PlaybackPage::rows() const
         r.mean = s.mean;
         r.rms = s.rms;
         r.pp = s.peakToPeak;
+        for (const auto& g : c->buffer->gaps(from, to))
+        {
+            ++r.gapCount;
+            r.gapSeconds += std::min(g.second, to) - std::max(g.first, from);
+        }
         result.push_back(r);
     }
     return result;
@@ -191,7 +207,9 @@ void PlaybackPage::updateTable()
                                 r.count ? num(r.max) : QStringLiteral("—"),
                                 r.count ? num(r.mean) : QStringLiteral("—"),
                                 r.count ? num(r.rms) : QStringLiteral("—"),
-                                r.count ? num(r.pp) : QStringLiteral("—")};
+                                r.count ? num(r.pp) : QStringLiteral("—"),
+                                QString::number(r.gapCount),
+                                QStringLiteral("%1 s").arg(r.gapSeconds, 0, 'f', 4)};
         for (int c = 0; c < cells.size(); ++c)
         {
             auto* item = new QTableWidgetItem(cells[c]);
