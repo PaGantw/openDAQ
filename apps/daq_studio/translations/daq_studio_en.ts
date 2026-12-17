@@ -3007,4 +3007,11 @@ Add a device and press "Start acquisition", or tick the channels you want in the
 </translation>
     </message>
 </context>
+<context>
+    <name>daq_studio::LogoStrip</name>
+    <message>
+        <source>HBK、Tolsolution、openDAQ 標誌</source>
+        <translation>HBK, Tolsolution and openDAQ logos</translation>
+    </message>
+</context>
 </TS>

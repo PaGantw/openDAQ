@@ -46,6 +46,7 @@
 #include "ui/app_options.h"
 #include "ui/alarm_panel.h"
 #include "ui/channel_table_widget.h"
+#include "ui/logo_strip.h"
 #include "ui/math_dialog.h"
 #include "ui/playback_page.h"
 #include "ui/yt_plot_widget.h"
@@ -791,6 +792,8 @@ QWidget* MainWindow::createWelcomePage()
     row->addStretch(1);
     outer->addLayout(row);
     outer->addStretch(2);
+    auto* logos = new LogoStrip(44, page);
+    outer->addWidget(logos, 0, Qt::AlignHCenter);
     return page;
 }
 
@@ -1158,11 +1161,20 @@ void MainWindow::showSelectedProperties()
 
 void MainWindow::showAbout()
 {
-    QMessageBox::about(this,
-                       tr("關於 DAQ Studio"),
-                       tr("<b>DAQ Studio %1</b><br>以 openDAQ SDK %2 與 Qt %3 建置的量測軟體。<br><br>"
-                          "可連線模擬裝置或 openDAQ 網路裝置，即時顯示波形與數值。")
-                           .arg(QApplication::applicationVersion(), DaqSession::sdkVersion(), QString::fromLatin1(qVersion())));
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("關於 DAQ Studio"));
+    auto* layout = new QVBoxLayout(&dlg);
+    layout->addWidget(new LogoStrip(48, &dlg), 0, Qt::AlignHCenter);
+    auto* text = new QLabel(tr("<b>DAQ Studio %1</b><br>以 openDAQ SDK %2 與 Qt %3 建置的量測軟體。<br><br>"
+                               "可連線模擬裝置或 openDAQ 網路裝置，即時顯示波形與數值。")
+                                .arg(QApplication::applicationVersion(), DaqSession::sdkVersion(), QString::fromLatin1(qVersion())),
+                            &dlg);
+    text->setWordWrap(true);
+    layout->addWidget(text);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::accept);
+    dlg.exec();
 }
 
 void MainWindow::log(const QString& message)

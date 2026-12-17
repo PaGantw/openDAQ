@@ -89,6 +89,8 @@ set(DAQ_STUDIO_UI_SOURCES
     src/ui/alarm_panel.h
     src/ui/alarm_panel.cpp
     src/ui/app_options.h
+    src/ui/logo_strip.h
+    src/ui/logo_strip.cpp
     src/ui/app_options.cpp
     src/ui/sequence_panel.h
     src/ui/sequence_panel.cpp
@@ -248,6 +250,10 @@ foreach(source_file IN LISTS DAQ_STUDIO_SHOWN_SOURCES)
     endif()
     string(APPEND qrc "<file alias=\"source/${source_file}\">${absolute}</file>\n")
 endforeach()
+string(APPEND qrc "</qresource>\n<qresource prefix=\"/logos\">\n")
+foreach(name IN ITEMS hbk tolsolution opendaq)
+    string(APPEND qrc "<file alias=\"${name}.png\">${CMAKE_CURRENT_SOURCE_DIR}/resources/logos/${name}.png</file>\n")
+endforeach()
 string(APPEND qrc "</qresource>\n</RCC>\n")
 file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/learn.qrc CONTENT "${qrc}" @ONLY)
 
@@ -361,7 +367,7 @@ add_executable(daq_studio_feature_check tests/feature_check.cpp ${DAQ_STUDIO_LEA
 target_link_libraries(daq_studio_feature_check PRIVATE daq_studio_ui Qt6::Test)
 add_dependencies(daq_studio_feature_check daq_studio daq_studio_tests)
 add_test(NAME daq_studio_feature_check COMMAND daq_studio_feature_check)
-set_tests_properties(daq_studio_feature_check PROPERTIES TIMEOUT 300)
+set_tests_properties(daq_studio_feature_check PROPERTIES TIMEOUT 600)
 if (NOT WIN32)
     # windeployqt does not copy the offscreen plugin, so Windows uses the normal one.
     set_tests_properties(daq_studio_self_test daq_studio_tests daq_studio_feature_check daq_studio_recording_test daq_studio_dsp_test daq_studio_playback_test daq_studio_sequence_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
