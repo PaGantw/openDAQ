@@ -38,13 +38,13 @@ DAQ Studio 是以 openDAQ 為基礎的量測軟體。客戶只需要執行安裝
 ## 解除安裝
 
 Windows **設定 → 應用程式 → 已安裝的應用程式 → DAQ Studio → 解除安裝**。
-您的設定與錄製檔不會被刪除（設定在 `%APPDATA%\DAQ Studio`）。
+您的錄製檔不會被刪除。設定存在登錄檔 `HKCU\Software\DAQ Studio`，使用者帳號檔在 `%APPDATA%\DAQ Studio\DAQ Studio\users.json`，解除安裝不會移除這些。
 
 ## 常見問題
 
 | 狀況 | 處理方式 |
 |---|---|
-| 搜尋不到裝置 | 確認電腦與裝置在同一網段；link-local（169.254.x.x）請直接輸入位址 |
+| 搜尋不到裝置 | 確認電腦與裝置在同一網段；若清單沒有列出，請直接輸入位址（例如 link-local 的 169.254.x.x 裝置） |
 | 裝置網頁顯示 Streaming not possible | BMX60 一次只允許一個 openDAQ 串流，請關閉其他連線 |
 | 防火牆擋住 | 允許 DAQ Studio 的網路存取（私人網路） |
 | 忘記登入密碼 | 關閉程式，刪除 `%APPDATA%\DAQ Studio\DAQ Studio\users.json`（會刪除所有使用者） |

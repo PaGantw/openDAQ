@@ -38,13 +38,13 @@ Menu **View > Language** (restart to apply): Traditional Chinese or English.
 ## Uninstall
 
 Windows **Settings > Apps > Installed apps > DAQ Studio > Uninstall**.
-Your settings and recordings are kept (settings live in `%APPDATA%\DAQ Studio`).
+Your recordings are kept. Settings are stored in the registry (`HKCU\Software\DAQ Studio`) and the user accounts file is `%APPDATA%\DAQ Studio\DAQ Studio\users.json`; uninstalling does not remove them.
 
 ## Troubleshooting
 
 | Problem | What to do |
 |---|---|
-| No device found | Computer and device must be on the same network; for link-local (169.254.x.x) devices type the address |
+| No device found | Computer and device must be on the same network; if the device is not listed, type its address (for example a link-local 169.254.x.x device) |
 | Device web page says Streaming not possible | A BMX60 allows one openDAQ stream at a time; close other connections |
 | Firewall blocks it | Allow DAQ Studio network access (private networks) |
 | Forgot the login password | Close the program and delete `%APPDATA%\DAQ Studio\DAQ Studio\users.json` (deletes all users) |
