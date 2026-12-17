@@ -142,6 +142,7 @@ int main(int argc, char** argv)
         s.folder = folder;
         s.baseName = QStringLiteral("gap");
         s.tdms = true;
+        s.hdf5 = hdf5Supported();
         CHECK(rec.start(ch, s).isEmpty());
         for (int block = 0; block < 20; ++block)
         {
@@ -154,7 +155,10 @@ int main(int argc, char** argv)
         }
         CHECK(rec.missingSamples() == 100);
         rec.stop();
-        for (const char* pattern : {"gap_*.csv", "gap_*.tdms"})
+        std::vector<const char*> patterns = {"gap_*.csv", "gap_*.tdms"};
+        if (hdf5Supported())
+            patterns.push_back("gap_*.h5");
+        for (const char* pattern : patterns)
         {
             std::vector<LoadedChannel> loaded;
             CHECK(readRecording(QDir(folder).filePath(QDir(folder).entryList({QString::fromLatin1(pattern)}).value(0)), loaded).isEmpty());

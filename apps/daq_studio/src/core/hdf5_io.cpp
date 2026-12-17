@@ -300,8 +300,21 @@ QString readHdf5Recording(const QString& path, std::vector<LoadedChannel>& chann
         c.sampleRate = getDoubleAttr(g, "sample_rate", 0.0);
         const bool ok = readDataset(g, "time", c.t) && readDataset(g, "value", c.v) && c.t.size() == c.v.size();
         H5Gclose(g);
-        if (ok)
-            channels.push_back(std::move(c));
+        if (!ok)
+            continue;
+        // NaN marks a missing sample
+        size_t kept = 0;
+        for (size_t k = 0; k < c.v.size(); ++k)
+        {
+            if (!std::isfinite(c.v[k]))
+                continue;
+            c.t[kept] = c.t[k];
+            c.v[kept] = c.v[k];
+            ++kept;
+        }
+        c.t.resize(kept);
+        c.v.resize(kept);
+        channels.push_back(std::move(c));
     }
     H5Gclose(root);
     H5Fclose(file);
