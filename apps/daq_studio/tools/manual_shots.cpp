@@ -256,6 +256,18 @@ int main(int argc, char** argv)
     QTest::qWait(1200);
     save(QStringLiteral("18_explain"), &w, {{dock(w, "learnDock"), {}, 1}});
 
+    // sample PDF report (for the manual)
+    {
+        ReportData data;
+        data.title = QStringLiteral("DAQ Studio 範例報表");
+        data.operatorName = QStringLiteral("tech");
+        data.alarmLines << QStringLiteral("AI0：超過上限 3 次（最大 5.01 V）、低於下限 2 次（最小 -5.02 V）");
+        data.hasSequence = true;
+        data.sequenceLines << QStringLiteral("PASS  等待 1 秒") << QStringLiteral("FAIL  AI0 平均值");
+        data.sequencePassed = false;
+        writeReportPdf(QDir(outDir).filePath(QStringLiteral("sample_report.pdf")), data);
+    }
+
     w.engine().stop();
     return 0;
 }

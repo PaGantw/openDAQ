@@ -175,7 +175,9 @@ figcaption{font-size:14px;color:#5a6577;margin-top:6px}.video{background:#eef3ff
 
 def build_html(pdf):
     titles = {v[0]: v[1] for v in VIDEOS}
+    logos = "".join("<img src='data:image/png;base64,%s' style='height:54px;margin:0 18px'>" % base64.b64encode(open(os.path.join(HERE, "..", "..", "resources", "logos", n + ".png"), "rb").read()).decode() for n in ("hbk", "tolsolution", "opendaq"))
     parts = ["<!doctype html><html lang='zh-Hant'><meta charset='utf-8'><title>DAQ Studio 使用手冊</title><style>" + CSS + "</style><body>",
+             "<div style='text-align:center;margin-bottom:18px'>" + logos + "</div>",
              "<h1>DAQ Studio 使用手冊</h1><p>以 openDAQ 為基礎的量測軟體：連線、擷取、錄製、分析與開發學習。"
              "<br><span class='note'>圖中紅框與數字標示本文所說明的位置。截圖為模擬裝置畫面；實機（BMX60）畫面待測試完成後補上。</span></p>",
              "<h3>目錄</h3><ul class='toc'>"]
