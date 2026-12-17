@@ -165,7 +165,15 @@ if(DAQ_STUDIO_ENABLE_HDF5)
             GIT_REPOSITORY https://github.com/HDFGroup/hdf5.git
             GIT_TAG hdf5_1.14.6
             GIT_SHALLOW TRUE)
+        # The SDK bans add_definitions()/include_directories() ("MODERN" mode); HDF5's own CMake files use them.
+        if(COMMAND opendaq_get_cmake_mode)
+            opendaq_get_cmake_mode(DAQ_STUDIO_SAVED_CMAKE_MODE)
+            opendaq_set_cmake_mode(ANCIENT)
+        endif()
         FetchContent_MakeAvailable(daq_studio_hdf5)
+        if(COMMAND opendaq_set_cmake_mode AND DAQ_STUDIO_SAVED_CMAKE_MODE)
+            opendaq_set_cmake_mode(${DAQ_STUDIO_SAVED_CMAKE_MODE})
+        endif()
         set(BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS_SAVED})
         set(CMAKE_AUTOMOC ${DAQ_STUDIO_SAVED_AUTOMOC})
         set(CMAKE_AUTOUIC ${DAQ_STUDIO_SAVED_AUTOUIC})
