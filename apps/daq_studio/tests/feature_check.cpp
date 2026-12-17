@@ -18,6 +18,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
@@ -26,6 +27,7 @@
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QUuid>
 #include <QtTest>
 
@@ -37,6 +39,7 @@
 #include "core/hdf5_io.h"
 #include "core/user_store.h"
 #include "ui/alarm_panel.h"
+#include "ui/app_options.h"
 #include "ui/channel_table_widget.h"
 #include "ui/dashboard_page.h"
 #include "ui/learn_controller.h"
@@ -347,8 +350,17 @@ private Q_SLOTS:
         qint64 worst = 0;
         QElapsedTimer total, step;
         total.start();
+        // Data that arrives late: time on the clock minus time of the newest sample
+        double newest = 0, value = 0, least = 1e9, most = -1e9;
+        QString late;
         while (total.elapsed() < 30000)
         {
+            c->buffer->latest(newest, value);
+            const double delay = static_cast<double>(total.elapsed()) / 1000.0 - newest;
+            least = std::min(least, delay);
+            if (delay > most + 0.1)
+                late += QStringLiteral(" %1s:+%2").arg(total.elapsed() / 1000.0, 0, 'f', 1).arg(delay - least, 0, 'f', 2);
+            most = std::max(most, delay);
             step.start();
             QTest::qWait(10);
             worst = std::max(worst, step.elapsed());
@@ -356,6 +368,7 @@ private Q_SLOTS:
                 shown = shown || l->text().contains(QStringLiteral("警報"));
         }
         qInfo() << "alarm events in 30 s:" << events->rowCount() << "longest pause of the window:" << worst << "ms";
+        qInfo().noquote() << "data delay varied by" << most - least << "s" << late;
         picture(QStringLiteral("alarms"));
         QVERIFY(shown);
         QStringList states;
@@ -513,6 +526,69 @@ private Q_SLOTS:
                 QVERIFY(std::fabs(c.t.back() - start - 1.5) < 0.05);
                 QVERIFY(std::fabs(crossing - 0.5) < 0.005);
             }
+    }
+
+    // Files that are split by time or size must fit together: no sample lost, doubled or marked as missing at the cut
+    void splitRecording()
+    {
+        auto* panel = window_->findChild<RecordingPanel*>();
+        const auto spins = panel->findChildren<QDoubleSpinBox*>();  // ..., split time, split size, free space
+        QVERIFY(spins.size() >= 7);
+        for (const bool bySize : {false, true})
+        {
+            const QString base = bySize ? QStringLiteral("splitsize") : QStringLiteral("splittime");
+            panel->findChildren<QLineEdit*>()[1]->setText(base);
+            spins[4]->setValue(bySize ? 0 : 1);
+            spins[5]->setValue(bySize ? 1 : 0);
+            const auto before = QDir(folder_).entryList(QDir::Files);
+            quint64 gaps = 0, gapsAfter = 0;
+            for (const auto& c : window_->registry().channels())
+                gaps += c->gapCount;
+            button(panel, QStringLiteral("開始錄製"))->click();
+            QTest::qWait(4500);
+            button(panel, QStringLiteral("停止錄製"))->click();
+            QTest::qWait(500);
+            for (const auto& c : window_->registry().channels())
+                gapsAfter += c->gapCount;
+            QStringList parts;
+            for (const auto& name : QDir(folder_).entryList({base + QStringLiteral("*.csv")}, QDir::Files, QDir::Name))
+                if (!before.contains(name))
+                    parts << name;
+            qInfo() << parts.size() << "parts";
+            if (!bySize)
+                QVERIFY(parts.size() >= 4);
+            double previous = 0.0;
+            int emptyFields = 0;
+            for (int i = 0; i < parts.size(); ++i)
+            {
+                std::vector<LoadedChannel> loaded;
+                QCOMPARE(readRecording(file(parts[i]), loaded), QString());
+                const double step = 1.0 / sine()->sampleRate;
+                for (const auto& c : loaded)
+                    if (c.name.contains(sineName_))
+                    {
+                        if (i > 0)
+                        {
+                            const double distance = (c.t.front() - previous) / step;
+                            qInfo() << parts[i] << "starts" << distance << "samples after the previous part";
+                            if (gaps == gapsAfter)
+                                QVERIFY(std::fabs(distance - 1.0) < 0.1);
+                        }
+                        previous = c.t.back();
+                    }
+                if (i == 0)
+                    continue;  // channels do not start at exactly the same time
+                QFile csv(file(parts[i]));
+                QVERIFY(csv.open(QIODevice::ReadOnly));
+                for (const auto& line : csv.readAll().split('\n'))
+                    if (line.contains(",,") || line.trimmed().endsWith(','))
+                        ++emptyFields;
+            }
+            qInfo() << "rows with empty values:" << emptyFields << "gaps while recording:" << gapsAfter - gaps;
+            if (gaps == gapsAfter)
+                QCOMPARE(emptyFields, 0);
+        }
+        spins[5]->setValue(0);
     }
 
     void sequence()
@@ -719,6 +795,78 @@ private Q_SLOTS:
                     QVERIFY(!window_->learnPanel()->currentTopic().isEmpty());
                 }
         QVERIFY2(missing.isEmpty(), qPrintable(QStringLiteral("no help topic: ") + missing.join(QStringLiteral(", "))));
+    }
+
+    void displayOptions()
+    {
+        auto& options = AppOptions::instance();
+        for (const bool on : {true, false})
+        {
+            onDialog(
+                [=](QDialog* d)
+                {
+                    for (auto* box : d->findChildren<QCheckBox*>())
+                        if (box->text().contains(QStringLiteral("每一個取樣點")) == on)
+                            box->setChecked(true);
+                        else
+                            box->setChecked(false);
+                    d->grab().save(file(QStringLiteral("options.png")));
+                    pressOk(d);
+                });
+            action(QStringLiteral("顯示選項"))->trigger();
+            QCOMPARE(options.allPoints(), on);
+            QCOMPARE(options.showGaps(), !on);
+            QCOMPARE(options.gapStatistics(), !on);
+            tabs()->setCurrentIndex(0);
+            qint64 worst = 0;
+            QElapsedTimer total, step;
+            total.start();
+            while (total.elapsed() < 3000)
+            {
+                step.start();
+                QTest::qWait(10);
+                worst = std::max(worst, step.elapsed());
+            }
+            qInfo() << "every sample:" << on << "longest pause of the window:" << worst << "ms";
+            QVERIFY2(worst < 1000, "the window is blocked");
+            picture(on ? QStringLiteral("every_sample") : QStringLiteral("min_max"));
+        }
+    }
+
+    void english()
+    {
+        QTranslator translator;
+        QVERIFY2(translator.load(QStringLiteral("daq_studio_en"), QCoreApplication::applicationDirPath() + QStringLiteral("/translations")),
+                 "daq_studio_en.qm missing");
+        QCoreApplication::installTranslator(&translator);
+        {
+            MainWindow window(QCoreApplication::applicationDirPath());
+            window.resize(1500, 950);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            QTest::qWait(300);
+            window.grab().save(file(QStringLiteral("english.png")));
+            QStringList chinese;
+            const auto check = [&](const QString& text)
+            {
+                for (const QChar c : text)
+                    if (c.unicode() >= 0x4e00 && c.unicode() <= 0x9fff)
+                    {
+                        chinese << text;
+                        return;
+                    }
+            };
+            for (auto* a : window.menuBar()->actions())
+                check(a->text());
+            for (auto* m : window.menuBar()->findChildren<QMenu*>())
+                for (auto* a : m->actions())
+                    check(a->text());
+            for (auto* d : window.findChildren<QDockWidget*>())
+                check(d->windowTitle());
+            chinese.removeDuplicates();
+            qInfo().noquote() << "not translated:" << chinese.join(QStringLiteral(" | "));
+        }
+        QCoreApplication::removeTranslator(&translator);
     }
 
     void projectFile()

@@ -221,13 +221,16 @@ void Recorder::closeFinishedParts()
 
 void Recorder::routeSamples(int idx, const double* t, const double* v, size_t n)
 {
+    // The cut lies half a sample before the end time, so that rounding errors of the time do not move a sample to the wrong part
+    const double rate = channels_[static_cast<size_t>(idx)]->sampleRate;
+    const double half = rate > 0.0 ? 0.5 / rate : 0.0;
     size_t from = 0;
     for (size_t p = 0; p < parts_.size() && from < n; ++p)
     {
         Part& part = parts_[p];
         size_t to = n;
         if (std::isfinite(part.endT))
-            to = static_cast<size_t>(std::lower_bound(t + from, t + n, part.endT) - t);
+            to = static_cast<size_t>(std::lower_bound(t + from, t + n, part.endT - half) - t);
         if (to > from)
             writeSamples(part, idx, t + from, v + from, to - from);
         if (std::isfinite(part.endT) && to < n)
@@ -479,9 +482,9 @@ void Recorder::onSamples(const ChannelPtr& channel, const double* t, const doubl
     bytes_ = closedBytes_ + partBytes;
     if (settings_.maxBytes > 0 && partBytes >= settings_.maxBytes)
         done = true;
-    // size based split: from the newest time on, samples go to the next part
+    // size based split: the sample that follows the newest one starts the next part, in all channels
     if (settings_.splitBytes > 0 && !parts_.empty() && !std::isfinite(parts_.back().endT) && partBytes >= settings_.splitBytes)
-        parts_.back().endT = latestRel_ + 1e-9;
+        parts_.back().endT = latestRel_ + (channel->sampleRate > 0.0 ? 1.0 / channel->sampleRate : 1e-9);
     if (settings_.minFreeBytes > 0)
     {
         const auto now = std::chrono::steady_clock::now();

@@ -220,6 +220,8 @@ void YtPlotWidget::paintEvent(QPaintEvent*)
 
     double t0, t1;
     currentView(t0, t1);
+    // Fixed for the whole picture: new samples arrive while it is drawn
+    const auto xOf = [&](double t) { return area.left() + (t - t0) / (t1 - t0) * area.width(); };
     if (ranges_.size() != channels_.size())
         ranges_.assign(channels_.size(), LaneRange{});
 
@@ -235,7 +237,7 @@ void YtPlotWidget::paintEvent(QPaintEvent*)
     const double tStep = niceStep(t1 - t0, std::max(2, static_cast<int>(area.width() / 90)));
     for (auto k = static_cast<int64_t>(std::ceil(t0 / tStep)); k * tStep <= t1; ++k)
     {
-        const double x = timeToX(k * tStep);
+        const double x = xOf(k * tStep);
         p.setPen(colors.grid);
         for (int i = 0; i < (lanes ? n : 1); ++i)
             p.drawLine(QPointF(x, laneRect(i).top()), QPointF(x, laneRect(i).bottom()));
@@ -357,6 +359,20 @@ void YtPlotWidget::paintEvent(QPaintEvent*)
         {
             p.setRenderHint(QPainter::Antialiasing);
             QPainterPath path;
+            // With many samples per pixel column only the first, lowest, highest and last one of a column are drawn:
+            // the picture is the same as with every sample, but a line with 400000 points takes seconds to paint.
+            const bool reduce = pr.t.size() > static_cast<size_t>(bins) * 8;
+            QPointF low, high, last;
+            int column = -1;
+            const auto finishColumn = [&]
+            {
+                if (column < 0)
+                    return;
+                path.lineTo(low.x() <= high.x() ? low : high);
+                path.lineTo(low.x() <= high.x() ? high : low);
+                path.lineTo(last);
+                column = -1;
+            };
             size_t gap = 0;
             for (size_t k = 0; k < pr.t.size(); ++k)
             {
@@ -367,12 +383,32 @@ void YtPlotWidget::paintEvent(QPaintEvent*)
                     connected = connected && pr.t[k - 1] > gaps[gap].first;
                     ++gap;
                 }
-                const QPointF point(timeToX(pr.t[k]), yOf(pr.v[k]));
-                if (connected)
+                const QPointF point(xOf(pr.t[k]), yOf(pr.v[k]));
+                if (reduce)
+                {
+                    const int c = std::max(0, static_cast<int>(point.x()));
+                    if (!connected || c != column)
+                    {
+                        finishColumn();
+                        if (connected)
+                            path.lineTo(point);
+                        else
+                            path.moveTo(point);
+                        column = c;
+                        low = high = point;
+                    }
+                    if (point.y() < high.y())
+                        high = point;
+                    if (point.y() > low.y())
+                        low = point;
+                    last = point;
+                }
+                else if (connected)
                     path.lineTo(point);
                 else
                     path.moveTo(point);
             }
+            finishColumn();
             p.drawPath(path);
         }
         else if (pr.hasData)
@@ -403,8 +439,8 @@ void YtPlotWidget::paintEvent(QPaintEvent*)
 
         for (const auto& gap : gaps)
         {
-            const double x0 = timeToX(gap.first);
-            const double x1 = std::max(timeToX(gap.second), x0 + 2);
+            const double x0 = xOf(gap.first);
+            const double x1 = std::max(xOf(gap.second), x0 + 2);
             QColor shade = colors.warning;
             shade.setAlpha(70);
             p.fillRect(QRectF(x0, lane.top(), x1 - x0, lane.height()), shade);
@@ -446,7 +482,7 @@ void YtPlotWidget::paintEvent(QPaintEvent*)
     {
         if (t < t0 || t > t1)
             return;
-        const double x = timeToX(t);
+        const double x = xOf(t);
         p.setPen(QPen(color, 1.4, Qt::DashLine));
         p.drawLine(QPointF(x, area.top()), QPointF(x, area.bottom()));
         const QRectF tag(x + 1, area.bottom() - 18, 18, 18);
