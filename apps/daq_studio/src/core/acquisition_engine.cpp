@@ -125,6 +125,40 @@ void AcquisitionEngine::publish(const ChannelPtr& channel, const double* t, cons
         sink->onSamples(channel, t, v, n);
 }
 
+void AcquisitionEngine::enqueue(const ChannelPtr& channel, const double* t, const double* v, size_t n)
+{
+    constexpr size_t kMaxQueuedSamples = 32u * 1024u * 1024u;  // ~512 MB of times + values in the worst case
+    {
+        std::unique_lock<std::mutex> lock(queueMutex_);
+        if (queuedSamples_ + n <= kMaxQueuedSamples)
+        {
+            queue_.push_back({channel, std::vector<double>(t, t + n), std::vector<double>(v, v + n)});
+            queuedSamples_ += n;
+            lock.unlock();
+            queueCv_.notify_one();
+            return;
+        }
+    }
+    publish(channel, t, v, n);  // queue full: slow down instead of using unlimited memory
+}
+
+void AcquisitionEngine::dispatchLoop()
+{
+    std::unique_lock<std::mutex> lock(queueMutex_);
+    for (;;)
+    {
+        queueCv_.wait(lock, [this] { return !queue_.empty() || dispatchDone_; });
+        if (queue_.empty())
+            return;  // done and drained
+        Block block = std::move(queue_.front());
+        queue_.pop_front();
+        queuedSamples_ -= block.t.size();
+        lock.unlock();
+        publish(block.channel, block.t.data(), block.v.data(), block.t.size());
+        lock.lock();
+    }
+}
+
 QString AcquisitionEngine::start(const std::vector<ChannelPtr>& deviceChannels)
 {
     stop();
@@ -172,6 +206,8 @@ QString AcquisitionEngine::start(const std::vector<ChannelPtr>& deviceChannels)
 
     stopRequested_ = false;
     running_ = true;
+    dispatchDone_ = false;
+    dispatchThread_ = std::thread([this] { dispatchLoop(); });
     thread_ = std::thread([this, readers]() mutable { run(std::move(readers)); });
     Q_EMIT started();
     if (!failures.isEmpty())
@@ -185,6 +221,13 @@ void AcquisitionEngine::stop()
         return;
     stopRequested_ = true;
     thread_.join();
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        dispatchDone_ = true;
+    }
+    queueCv_.notify_all();
+    if (dispatchThread_.joinable())
+        dispatchThread_.join();  // everything that was read is stored before stop() returns
     running_ = false;
     Q_EMIT stopped();
 }
@@ -271,7 +314,8 @@ void AcquisitionEngine::run(std::vector<std::shared_ptr<ReaderState>> readers)
                         values[kept] = state->channel->apply(values[i]);
                         ++kept;
                     }
-                    publish(state->channel, times.data(), values.data(), kept);
+                    if (kept > 0)
+                        enqueue(state->channel, times.data(), values.data(), kept);
                     state->counted += count;
                 }
                 // [/learn:read-loop]
