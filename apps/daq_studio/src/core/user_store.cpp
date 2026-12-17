@@ -154,6 +154,12 @@ QString UserStore::removeUser(const QString& name)
     return save();
 }
 
+QString UserStore::clearAll()
+{
+    users_.clear();
+    return save();
+}
+
 QString UserStore::setPassword(const QString& name, const QString& password)
 {
     auto* e = find(name);

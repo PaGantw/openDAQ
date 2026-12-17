@@ -70,6 +70,7 @@ public:
     // Each returns an empty string on success, otherwise a readable error.
     QString addUser(const QString& name, const QString& password, Role role);
     QString removeUser(const QString& name);
+    QString clearAll();   // deletes every user: the program starts without login again
     QString setPassword(const QString& name, const QString& password);
     QString setRole(const QString& name, Role role);
 
