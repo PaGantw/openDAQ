@@ -215,3 +215,64 @@ void ChannelRegistry::loadSettings(const QByteArray& json)
 }
 
 }  // namespace daq_studio
+
+namespace daq_studio
+{
+
+QJsonArray ChannelRegistry::mathChannelsToJson() const
+{
+    QJsonArray array;
+    for (const auto& c : channels_)
+    {
+        if (!c->isMath)
+            continue;
+        QJsonObject o;
+        o[QStringLiteral("name")] = c->name;
+        o[QStringLiteral("unit")] = c->unit;
+        o[QStringLiteral("expression")] = c->mathExpression;
+        o[QStringLiteral("inputs")] = QJsonArray::fromStringList(c->mathInputs);
+        o[QStringLiteral("filter")] = c->mathFilterType;
+        o[QStringLiteral("cutoff")] = c->mathFilterCutoff;
+        o[QStringLiteral("cutoff2")] = c->mathFilterCutoff2;
+        o[QStringLiteral("order")] = c->mathFilterOrder;
+        o[QStringLiteral("window")] = c->mathWindow;
+        o[QStringLiteral("alarmEnabled")] = c->alarmEnabled.load();
+        o[QStringLiteral("alarmLow")] = c->alarmLow.load();
+        o[QStringLiteral("alarmHigh")] = c->alarmHigh.load();
+        array.push_back(o);
+    }
+    return array;
+}
+
+void ChannelRegistry::removeMathChannels()
+{
+    channels_.erase(std::remove_if(channels_.begin(), channels_.end(), [](const ChannelPtr& c) { return c->isMath; }), channels_.end());
+    Q_EMIT channelsChanged();
+}
+
+void ChannelRegistry::mathChannelsFromJson(const QJsonArray& array)
+{
+    for (const auto& value : array)
+    {
+        const auto o = value.toObject();
+        const auto c = addMathChannel(o[QStringLiteral("name")].toString(QStringLiteral("Math")));
+        c->unit = o[QStringLiteral("unit")].toString();
+        c->mathExpression = o[QStringLiteral("expression")].toString(QStringLiteral("a"));
+        c->mathInputs.clear();
+        for (const auto& id : o[QStringLiteral("inputs")].toArray())
+            c->mathInputs << id.toString();
+        c->mathFilterType = o[QStringLiteral("filter")].toString();
+        c->mathFilterCutoff = o[QStringLiteral("cutoff")].toDouble(100.0);
+        c->mathFilterCutoff2 = o[QStringLiteral("cutoff2")].toDouble(200.0);
+        c->mathFilterOrder = o[QStringLiteral("order")].toInt(2);
+        c->mathWindow = o[QStringLiteral("window")].toInt(10);
+        c->alarmEnabled = o[QStringLiteral("alarmEnabled")].toBool(false);
+        c->alarmLow = o[QStringLiteral("alarmLow")].toDouble(0.0);
+        c->alarmHigh = o[QStringLiteral("alarmHigh")].toDouble(0.0);
+        if (const auto first = find(c->mathInputs.value(0)))
+            c->sampleRate = first->sampleRate;
+    }
+    Q_EMIT channelsChanged();
+}
+
+}  // namespace daq_studio

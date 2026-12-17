@@ -22,7 +22,9 @@
 
 #include "core/daq_session.h"
 #include "core/diagnostics.h"
+#include "core/user_store.h"
 #include "ui/main_window.h"
+#include "ui/user_dialogs.h"
 #include "ui/theme.h"
 
 namespace
@@ -154,7 +156,17 @@ int main(int argc, char* argv[])
     }
 
     daq_studio::Theme::instance().apply(QSettings().value(QStringLiteral("darkTheme"), false).toBool());
+    daq_studio::UserStore users(daq_studio::UserStore::defaultPath());
+    std::optional<daq_studio::UserInfo> user;
+    if (users.hasUsers() && !parser.isSet(selfTestOption))
+    {
+        user = daq_studio::runLoginDialog(users);
+        if (!user)
+            return 0;
+    }
     daq_studio::MainWindow window(modulePath);
+    window.setUserStore(&users);
+    window.setCurrentUser(user);
     window.show();
     for (const auto& connection : parser.values(connectOption))
         window.connectTo(connection);
