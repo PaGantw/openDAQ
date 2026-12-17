@@ -1,4 +1,5 @@
 #include "core/recorder.h"
+#include <QObject>
 #include "core/hdf5_io.h"
 
 #include <limits>
@@ -40,13 +41,13 @@ QString Recorder::start(const std::vector<ChannelPtr>& channels, const RecordSet
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (state_ != State::Idle)
-        return QStringLiteral("已在錄製中");
+        return QObject::tr("已在錄製中");
     if (channels.empty())
-        return QStringLiteral("沒有可錄製的通道");
+        return QObject::tr("沒有可錄製的通道");
     if (!settings.csv && !settings.tdms && !settings.hdf5)
-        return QStringLiteral("請至少選擇一種檔案格式");
+        return QObject::tr("請至少選擇一種檔案格式");
     if (settings.folder.isEmpty() || !QDir().mkpath(settings.folder))
-        return QStringLiteral("無法使用錄製資料夾：%1").arg(settings.folder);
+        return QObject::tr("無法使用錄製資料夾：%1").arg(settings.folder);
 
     settings_ = settings;
     channels_ = channels;
@@ -80,7 +81,7 @@ QString Recorder::start(const std::vector<ChannelPtr>& channels, const RecordSet
             if (channels_[i]->id == settings.triggerChannelId)
                 triggerIndex_ = static_cast<int>(i);
         if (triggerIndex_ < 0)
-            return QStringLiteral("觸發通道不在錄製清單中");
+            return QObject::tr("觸發通道不在錄製清單中");
         state_ = State::Armed;
     }
     else
@@ -172,7 +173,7 @@ QString Recorder::openPart(double baseT)
     {
         auto h5 = makeHdf5Writer();
         if (!h5)
-            return QStringLiteral("這個版本不支援 HDF5");
+            return QObject::tr("這個版本不支援 HDF5");
         part.writers.push_back(std::move(h5));
     }
     for (auto& w : part.writers)
@@ -316,8 +317,8 @@ bool Recorder::checkErrors()
     }
     if (!failed && !gapTooLong_)
         return false;
-    Q_EMIT errorOccurred(failed ? QStringLiteral("寫入檔案失敗，可能是磁碟空間不足，已停止錄製")
-                                : QStringLiteral("資料中斷超過 %1 秒，已停止錄製").arg(MaxGapSeconds));
+    Q_EMIT errorOccurred(failed ? QObject::tr("寫入檔案失敗，可能是磁碟空間不足，已停止錄製")
+                                : QObject::tr("資料中斷超過 %1 秒，已停止錄製").arg(MaxGapSeconds));
     finishLocked();
     return true;
 }
@@ -489,7 +490,7 @@ void Recorder::onSamples(const ChannelPtr& channel, const double* t, const doubl
             lastSpaceCheck_ = now;
             if (QStorageInfo(settings_.folder).bytesAvailable() < settings_.minFreeBytes)
             {
-                Q_EMIT errorOccurred(QStringLiteral("硬碟剩餘空間低於設定值，已停止錄製"));
+                Q_EMIT errorOccurred(QObject::tr("硬碟剩餘空間低於設定值，已停止錄製"));
                 finishLocked();
                 return;
             }

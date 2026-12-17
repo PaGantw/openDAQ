@@ -257,6 +257,19 @@ set(DAQ_STUDIO_LEARN_QRC ${CMAKE_CURRENT_BINARY_DIR}/learn.qrc)
 add_executable(daq_studio WIN32 src/main.cpp ${DAQ_STUDIO_LEARN_QRC})
 target_link_libraries(daq_studio PRIVATE daq_studio_ui)
 
+# English user interface: translations/daq_studio_en.ts is compiled to translations/daq_studio_en.qm next to the program
+# (the source language of the program is Traditional Chinese). Update the .ts after changing texts with:
+#   lupdate -no-obsolete -source-language zh_TW -target-language en src -ts translations/daq_studio_en.ts
+find_package(Qt6 QUIET COMPONENTS LinguistTools)
+if(TARGET Qt6::lrelease)
+    add_custom_command(TARGET daq_studio POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:daq_studio>/translations
+        COMMAND Qt6::lrelease ${CMAKE_CURRENT_SOURCE_DIR}/translations/daq_studio_en.ts -qm $<TARGET_FILE_DIR:daq_studio>/translations/daq_studio_en.qm
+        COMMENT "Compiling the English translation")
+else()
+    message(STATUS "DAQ Studio: Qt LinguistTools not found, the English translation will not be built")
+endif()
+
 # The examples shown in the help panel are real programs; the panel starts them from the program folder.
 set(DAQ_STUDIO_EXAMPLE_TARGETS)
 foreach(file IN LISTS DAQ_STUDIO_EXAMPLES)

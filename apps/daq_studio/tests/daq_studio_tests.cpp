@@ -15,6 +15,7 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QToolBar>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -295,6 +296,19 @@ private Q_SLOTS:
         waveform->setCurrentIndex(1);
         Q_EMIT waveform->activated(1);
         QCOMPARE(value(QStringLiteral("Waveform")), 1.0);
+    }
+
+    // --------------------------------------------------------------- language
+    void englishTranslation()
+    {
+        QTranslator translator;
+        if (!translator.load(QStringLiteral("daq_studio_en"), QCoreApplication::applicationDirPath() + QStringLiteral("/translations")))
+            QSKIP("daq_studio_en.qm was not built (Qt LinguistTools missing)");
+        QCoreApplication::installTranslator(&translator);
+        QCOMPARE(QObject::tr("使用者已存在"), QStringLiteral("The user already exists"));
+        QCOMPARE(QCoreApplication::translate("daq_studio::MainWindow", "即時"), QStringLiteral("Live"));
+        QCoreApplication::removeTranslator(&translator);
+        QCOMPARE(QObject::tr("使用者已存在"), QStringLiteral("使用者已存在"));
     }
 
     // --------------------------------------------------------------- help

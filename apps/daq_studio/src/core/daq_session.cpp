@@ -1,4 +1,5 @@
 #include "core/daq_session.h"
+#include <QObject>
 
 #include <opendaq/version.h>
 #include <opendaq/instance_factory.h>
@@ -281,7 +282,7 @@ QStringList DaqSession::moduleDiagnostics() const
         auto manager = instance_.getModuleManager();
         for (const auto& module : manager.getModules())
         {
-            QString line = QStringLiteral("模組：") + toQString(module.getModuleInfo().getName());
+            QString line = QObject::tr("模組：") + toQString(module.getModuleInfo().getName());
             QStringList types;
             try
             {
@@ -292,19 +293,19 @@ QStringList DaqSession::moduleDiagnostics() const
             try
             {
                 for (const auto& [id, type] : module.getAvailableStreamingTypes())
-                    types << toQString(type.getConnectionStringPrefix()) + QStringLiteral("://(串流)");
+                    types << toQString(type.getConnectionStringPrefix()) + QObject::tr("://(串流)");
             }
             catch (...) {}
             if (!types.isEmpty())
-                line += QStringLiteral("，連線前綴：") + types.join(QStringLiteral(" "));
+                line += QObject::tr("，連線前綴：") + types.join(QStringLiteral(" "));
             lines << line;
         }
         if (lines.isEmpty())
-            lines << QStringLiteral("沒有載入任何模組！請確認模組路徑下有 *.module.dll");
+            lines << QObject::tr("沒有載入任何模組！請確認模組路徑下有 *.module.dll");
     }
     catch (const std::exception& e)
     {
-        lines << QStringLiteral("無法列出模組：") + QString::fromLocal8Bit(e.what());
+        lines << QObject::tr("無法列出模組：") + QString::fromLocal8Bit(e.what());
     }
     return lines;
 }
@@ -608,7 +609,7 @@ QString DaqSession::setProperty(const QString& globalId, const QString& name, co
     {
         const auto component = instance_.findComponent(globalId.toStdString());
         if (!component.assigned())
-            return QStringLiteral("找不到元件：%1").arg(globalId);
+            return QObject::tr("找不到元件：%1").arg(globalId);
         const auto property = component.getProperty(name.toStdString());
         daq::BaseObjectPtr object;
         if (property.getSelectionValues().assigned())
@@ -621,7 +622,7 @@ QString DaqSession::setProperty(const QString& globalId, const QString& name, co
                 case daq::ctInt: object = daq::Integer(value.toLongLong()); break;
                 case daq::ctFloat: object = daq::Floating(value.toDouble()); break;
                 case daq::ctString: object = daq::String(value.toString().toStdString()); break;
-                default: return QStringLiteral("不支援此屬性型別");
+                default: return QObject::tr("不支援此屬性型別");
             }
         }
         component.setPropertyValue(name.toStdString(), object);

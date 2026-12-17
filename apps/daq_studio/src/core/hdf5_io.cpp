@@ -16,6 +16,7 @@
 
 
 #include "core/hdf5_io.h"
+#include <QObject>
 
 #include <QFileInfo>
 
@@ -160,7 +161,7 @@ public:
         const QString full = path + QStringLiteral(".h5");
         file_ = H5Fcreate(full.toUtf8().constData(), H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
         if (file_ < 0)
-            return QStringLiteral("無法建立 HDF5 檔案：%1").arg(full);
+            return QObject::tr("無法建立 HDF5 檔案：%1").arg(full);
         files_ << full;
         bool ok = setStringAttr(file_, "format", QStringLiteral("daq-studio-recording")) && setDoubleAttr(file_, "start_unix_time", startUnixTime);
         if (!info_.isEmpty())
@@ -195,7 +196,7 @@ public:
         if (!ok || std::any_of(time_.begin(), time_.end(), [](hid_t h) { return h < 0; }))
         {
             close();
-            return QStringLiteral("無法寫入 HDF5 檔案：%1").arg(full);
+            return QObject::tr("無法寫入 HDF5 檔案：%1").arg(full);
         }
         return {};
     }
@@ -278,12 +279,12 @@ QString readHdf5Recording(const QString& path, std::vector<LoadedChannel>& chann
     H5Eset_auto2(H5E_DEFAULT, nullptr, nullptr);
     const hid_t file = H5Fopen(path.toUtf8().constData(), H5F_ACC_RDONLY, H5P_DEFAULT);
     if (file < 0)
-        return QStringLiteral("無法開啟 HDF5 檔案：%1").arg(path);
+        return QObject::tr("無法開啟 HDF5 檔案：%1").arg(path);
     const hid_t root = H5Gopen2(file, "/channels", H5P_DEFAULT);
     if (root < 0)
     {
         H5Fclose(file);
-        return QStringLiteral("不是 DAQ Studio 的 HDF5 錄製檔（找不到 /channels）");
+        return QObject::tr("不是 DAQ Studio 的 HDF5 錄製檔（找不到 /channels）");
     }
     H5G_info_t info;
     H5Gget_info(root, &info);
@@ -323,7 +324,7 @@ QString readHdf5Recording(const QString& path, std::vector<LoadedChannel>& chann
     H5Gclose(root);
     H5Fclose(file);
     if (channels.empty())
-        return QStringLiteral("HDF5 檔案裡沒有通道資料");
+        return QObject::tr("HDF5 檔案裡沒有通道資料");
     return {};
 }
 
@@ -341,7 +342,7 @@ std::unique_ptr<RecordWriter> makeHdf5Writer()
 
 QString readHdf5Recording(const QString&, std::vector<LoadedChannel>&)
 {
-    return QStringLiteral("這個版本不支援 HDF5（建置時未啟用 DAQ_STUDIO_ENABLE_HDF5）");
+    return QObject::tr("這個版本不支援 HDF5（建置時未啟用 DAQ_STUDIO_ENABLE_HDF5）");
 }
 
 #endif

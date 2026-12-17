@@ -1,4 +1,5 @@
 #include "core/record_writers.h"
+#include <QObject>
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -141,7 +142,7 @@ QString CsvWriter::open(const QString& path, const std::vector<RecordChannelInfo
         if (!g.file)
         {
             close();
-            return QStringLiteral("無法建立檔案：%1").arg(file);
+            return QObject::tr("無法建立檔案：%1").arg(file);
         }
         files_ << file;
         std::string head = "# DAQ Studio recording\n# start," + startText.toStdString() + "\n";
@@ -233,7 +234,7 @@ QString TdmsWriter::open(const QString& path, const std::vector<RecordChannelInf
     const QString file = path + QStringLiteral(".tdms");
     openBinary(file_, file);
     if (!file_)
-        return QStringLiteral("無法建立檔案：%1").arg(file);
+        return QObject::tr("無法建立檔案：%1").arg(file);
     files_ << file;
     return {};
 }

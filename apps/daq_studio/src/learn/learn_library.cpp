@@ -1,4 +1,5 @@
 #include "learn/learn_library.h"
+#include <QObject>
 
 #include <QDir>
 #include <QFile>
@@ -220,7 +221,7 @@ QString LearnLibrary::sourceCode(const LearnSource& source)
 QString LearnLibrary::exportProject(const LearnTopic& topic, const LearnValues& values, const QString& folder)
 {
     if (topic.example.isEmpty())
-        return QStringLiteral("這個主題沒有範例程式。");
+        return QObject::tr("這個主題沒有範例程式。");
 
     const QVector<QPair<QString, QString>> files = {
         {QStringLiteral("main.cpp"), cppExample(topic, values)},
@@ -232,15 +233,15 @@ QString LearnLibrary::exportProject(const LearnTopic& topic, const LearnValues& 
 
     const QDir dir(folder);
     if (!dir.mkpath(QStringLiteral(".")))
-        return QStringLiteral("無法建立資料夾：%1").arg(QDir::toNativeSeparators(folder));
+        return QObject::tr("無法建立資料夾：%1").arg(QDir::toNativeSeparators(folder));
     for (const auto& file : files)
         if (dir.exists(file.first))
-            return QStringLiteral("資料夾裡已經有 %1，請選擇其他資料夾。").arg(file.first);
+            return QObject::tr("資料夾裡已經有 %1，請選擇其他資料夾。").arg(file.first);
     for (const auto& file : files)
     {
         QFile out(dir.filePath(file.first));
         if (!out.open(QIODevice::WriteOnly) || out.write(file.second.toUtf8()) < 0)
-            return QStringLiteral("無法寫入 %1：%2").arg(QDir::toNativeSeparators(out.fileName()), out.errorString());
+            return QObject::tr("無法寫入 %1：%2").arg(QDir::toNativeSeparators(out.fileName()), out.errorString());
     }
     return {};
 }

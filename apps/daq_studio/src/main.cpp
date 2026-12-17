@@ -11,6 +11,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QSettings>
+#include <QTranslator>
 #include <QTextStream>
 
 #include <cstdio>
@@ -135,10 +136,11 @@ int main(int argc, char* argv[])
                                      QStringLiteral("file"),
                                      QDir::temp().filePath(QStringLiteral("daq_studio_diagnose.log")));
     QCommandLineOption startOption(QStringLiteral("start"), QStringLiteral("Start acquisition right after connecting."));
+    QCommandLineOption languageOption(QStringLiteral("language"), QStringLiteral("User interface language: zh_TW (default) or en."), QStringLiteral("code"));
     QCommandLineOption explainOption(QStringLiteral("explain"),
                                      QStringLiteral("Open this help topic, e.g. overview or add-device."),
                                      QStringLiteral("topic"));
-    parser.addOptions({explainOption, startOption, selfTestOption, modulePathOption, deviceOption, connectOption, diagnoseOption, logFileOption});
+    parser.addOptions({languageOption, explainOption, startOption, selfTestOption, modulePathOption, deviceOption, connectOption, diagnoseOption, logFileOption});
     parser.process(app);
 
     const QString modulePath = parser.isSet(modulePathOption) ? parser.value(modulePathOption) : defaultModulePath();
@@ -154,6 +156,13 @@ int main(int argc, char* argv[])
         QTextStream out(stdout);
         return daq_studio::runDiagnose(out, modulePath, parser.value(diagnoseOption), parser.value(logFileOption));
     }
+
+    // User interface language: Traditional Chinese (the language of the source texts) or English (translation file).
+    QTranslator translator;
+    const QString language = parser.isSet(languageOption) ? parser.value(languageOption) : QSettings().value(QStringLiteral("language"), QStringLiteral("zh_TW")).toString();
+    if (language.startsWith(QLatin1String("en")) &&
+        translator.load(QStringLiteral("daq_studio_en"), QCoreApplication::applicationDirPath() + QStringLiteral("/translations")))
+        QCoreApplication::installTranslator(&translator);
 
     daq_studio::Theme::instance().apply(QSettings().value(QStringLiteral("darkTheme"), false).toBool());
     daq_studio::UserStore users(daq_studio::UserStore::defaultPath());

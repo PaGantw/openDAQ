@@ -119,3 +119,10 @@ apps/daq_studio/
 ```
 
 openDAQ SDK 核心沒有修改；根目錄 `CMakeLists.txt` 只新增 `OPENDAQ_BUILD_DAQ_STUDIO` 選項與 `add_subdirectory(apps)`，preset 定義在 `CMakeDaqStudioPresets.json`。
+
+## Language, packaging and options
+
+- **Language**: the interface is Traditional Chinese by default. *View → Language / 語言* switches to English (applies at the next start), or start with `daq_studio --language en`. The English texts are in `translations/daq_studio_en.ts` (compiled to `translations/daq_studio_en.qm` next to the program). After changing texts run `lupdate -no-obsolete -source-language zh_TW -target-language en src -ts translations/daq_studio_en.ts`. The help topics are still Traditional Chinese.
+- **Customer package**: `packaging/windows/package.ps1 -BuildDir build\x64\msvc-22\daq-studio -QtBin <Qt>\bin` creates a folder and a zip that run without installing anything, and a `Setup.exe` when Inno Setup 6 is installed.
+- **Options**: *View → Display options* (gap marking, drawing every sample, gap statistics). Recording options (splitting, minimum free space, measurement info) are in the *Record* tab.
+- **HDF5**: see `docs/HDF5_MATLAB_zh-TW.md`.

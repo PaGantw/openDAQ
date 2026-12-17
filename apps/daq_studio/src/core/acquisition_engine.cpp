@@ -15,6 +15,7 @@
  */
 
 #include "core/acquisition_engine.h"
+#include <QObject>
 
 #include <algorithm>
 #include <chrono>
@@ -198,7 +199,7 @@ QString AcquisitionEngine::start(const std::vector<ChannelPtr>& deviceChannels)
     }
 
     if (readers.empty())
-        return failures.isEmpty() ? QStringLiteral("沒有可擷取的通道，請先在通道總表勾選要顯示的通道。") : failures.join(QLatin1Char('\n'));
+        return failures.isEmpty() ? QObject::tr("沒有可擷取的通道，請先在通道總表勾選要顯示的通道。") : failures.join(QLatin1Char('\n'));
 
     stopRequested_ = false;
     running_ = true;

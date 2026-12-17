@@ -1,4 +1,5 @@
 #include "core/file_reader.h"
+#include <QObject>
 #include "core/hdf5_io.h"
 
 #include <QFile>
@@ -64,7 +65,7 @@ QString readRecording(const QString& path, std::vector<LoadedChannel>& channels)
         return readTdmsRecording(path, channels);
     if (suffix == QLatin1String("h5") || suffix == QLatin1String("hdf5"))
         return readHdf5Recording(path, channels);
-    return QStringLiteral("不支援的檔案格式：%1（支援 .csv、.tdms、.h5）").arg(suffix);
+    return QObject::tr("不支援的檔案格式：%1（支援 .csv、.tdms、.h5）").arg(suffix);
 }
 
 QString readCsvRecording(const QString& path, std::vector<LoadedChannel>& channels)
@@ -72,7 +73,7 @@ QString readCsvRecording(const QString& path, std::vector<LoadedChannel>& channe
     channels.clear();
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
-        return QStringLiteral("無法開啟檔案：%1").arg(path);
+        return QObject::tr("無法開啟檔案：%1").arg(path);
 
     double rate = 0.0;
     bool haveHeader = false;
@@ -97,7 +98,7 @@ QString readCsvRecording(const QString& path, std::vector<LoadedChannel>& channe
             haveHeader = true;
             columns = static_cast<int>(fields.size());
             if (columns < 2)
-                return QStringLiteral("CSV 檔至少需要時間欄與一個資料欄");
+                return QObject::tr("CSV 檔至少需要時間欄與一個資料欄");
             for (int c = 1; c < columns; ++c)
             {
                 LoadedChannel ch;
@@ -134,7 +135,7 @@ QString readCsvRecording(const QString& path, std::vector<LoadedChannel>& channe
         }
     }
     if (!haveHeader || std::all_of(channels.begin(), channels.end(), [](const LoadedChannel& ch) { return ch.t.empty(); }))
-        return QStringLiteral("檔案內沒有資料");
+        return QObject::tr("檔案內沒有資料");
     if (rate <= 0.0 && channels[0].t.size() > 1)
     {
         const double dt = (channels[0].t.back() - channels[0].t.front()) / static_cast<double>(channels[0].t.size() - 1);
@@ -251,7 +252,7 @@ QString readTdmsRecording(const QString& path, std::vector<LoadedChannel>& chann
     channels.clear();
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
-        return QStringLiteral("無法開啟檔案：%1").arg(path);
+        return QObject::tr("無法開啟檔案：%1").arg(path);
     const QByteArray data = file.readAll();
     const auto* base = reinterpret_cast<const uint8_t*>(data.constData());
     const size_t size = static_cast<size_t>(data.size());
@@ -264,7 +265,7 @@ QString readTdmsRecording(const QString& path, std::vector<LoadedChannel>& chann
     while (pos + 28 <= size)
     {
         if (std::memcmp(base + pos, "TDSm", 4) != 0)
-            return QStringLiteral("不是有效的 TDMS 檔（位置 %1）").arg(pos);
+            return QObject::tr("不是有效的 TDMS 檔（位置 %1）").arg(pos);
         uint32_t toc, version;
         uint64_t next, rawOffset;
         std::memcpy(&toc, base + pos + 4, 4);
@@ -277,7 +278,7 @@ QString readTdmsRecording(const QString& path, std::vector<LoadedChannel>& chann
         if (segmentEnd > size)
             segmentEnd = size;  // truncated last segment
         if (toc & (1u << 5) || toc & (1u << 6) || toc & (1u << 7))
-            return QStringLiteral("不支援交錯、大端或 DAQmx 格式的 TDMS 檔");
+            return QObject::tr("不支援交錯、大端或 DAQmx 格式的 TDMS 檔");
 
         if (toc & (1u << 1))  // meta data
         {
@@ -312,7 +313,7 @@ QString readTdmsRecording(const QString& path, std::vector<LoadedChannel>& chann
                     obj.count = c.get<uint64_t>();
                     (void)dimension;
                     if (obj.type == 0x20)
-                        return QStringLiteral("不支援字串資料通道");
+                        return QObject::tr("不支援字串資料通道");
                     if (index > 20)
                         c.get<uint64_t>();  // total size in bytes of variable length data
                 }
@@ -339,7 +340,7 @@ QString readTdmsRecording(const QString& path, std::vector<LoadedChannel>& chann
                 }
             }
             if (!c.ok)
-                return QStringLiteral("TDMS 檔的結構資訊損毀");
+                return QObject::tr("TDMS 檔的結構資訊損毀");
         }
 
         if (toc & (1u << 3))  // raw data
@@ -401,7 +402,7 @@ QString readTdmsRecording(const QString& path, std::vector<LoadedChannel>& chann
         channels.push_back(std::move(ch));
     }
     if (channels.empty())
-        return QStringLiteral("檔案內沒有資料通道");
+        return QObject::tr("檔案內沒有資料通道");
     return {};
 }
 

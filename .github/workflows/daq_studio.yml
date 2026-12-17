@@ -34,7 +34,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build mono-runtime qt6-base-dev libgl-dev libssl-dev
+          sudo apt-get install -y ninja-build mono-runtime qt6-base-dev qt6-tools-dev qt6-l10n-tools libgl-dev libssl-dev
 
       - name: Configure
         run: cmake --preset "x64/gcc/daq-studio/release"
@@ -69,3 +69,18 @@ jobs:
 
       - name: Self-test (simulated device)
         run: ctest --test-dir build/x64/msvc-22/daq-studio/apps/daq_studio -C Release --output-on-failure
+
+      - name: Package (portable zip, installer when Inno Setup is available)
+        continue-on-error: true
+        shell: pwsh
+        run: apps/daq_studio/packaging/windows/package.ps1 -BuildDir build/x64/msvc-22/daq-studio -QtBin "${{ env.QT_ROOT_DIR }}/bin"
+
+      - name: Upload package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daq-studio-windows
+          path: |
+            build/x64/msvc-22/daq-studio/dist/*.zip
+            build/x64/msvc-22/daq-studio/dist/*-setup.exe
+          if-no-files-found: ignore

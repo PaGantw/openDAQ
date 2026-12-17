@@ -1,0 +1,91 @@
+<#
+ Packs a Release build of DAQ Studio for customers: a folder and a zip that run without installing anything
+ (Qt and openDAQ modules included), and - when Inno Setup 6 is installed - a Setup .exe.
+
+ Usage (PowerShell, from the openDAQ folder, after building the Release configuration):
+   apps\daq_studio\packaging\windows\package.ps1 -BuildDir build\x64\msvc-22\daq-studio
+ Result: <BuildDir>\dist\DAQ-Studio-<version>\, DAQ-Studio-<version>-win64.zip and DAQ-Studio-<version>-setup.exe
+#>
+param(
+    [string]$BuildDir = "build\x64\msvc-22\daq-studio",
+    [string]$Version = "",
+    [string]$QtBin = ""   # folder with windeployqt.exe; found through PATH or CMAKE_PREFIX_PATH when empty
+)
+$ErrorActionPreference = "Stop"
+
+$buildDir = (Resolve-Path $BuildDir).Path
+$binDir = Join-Path $buildDir "bin\Release"
+if (-not (Test-Path (Join-Path $binDir "daq_studio.exe"))) {
+    $binDir = Join-Path $buildDir "bin"
+}
+if (-not (Test-Path (Join-Path $binDir "daq_studio.exe"))) {
+    throw "daq_studio.exe not found in $buildDir - build the Release configuration first."
+}
+
+if (-not $Version) {
+    $cmake = Get-Content (Join-Path $PSScriptRoot "..\..\CMakeLists.txt") -Raw
+    if ($cmake -match 'set\(DAQ_STUDIO_VERSION "([^"]+)"\)') { $Version = $Matches[1] } else { $Version = "0.0.0" }
+}
+
+# windeployqt
+$deploy = $null
+if ($QtBin) { $deploy = Join-Path $QtBin "windeployqt.exe" }
+if (-not $deploy -or -not (Test-Path $deploy)) {
+    $found = Get-Command windeployqt.exe -ErrorAction SilentlyContinue
+    if ($found) { $deploy = $found.Source }
+}
+if ((-not $deploy -or -not (Test-Path $deploy)) -and $env:CMAKE_PREFIX_PATH) {
+    foreach ($prefix in $env:CMAKE_PREFIX_PATH.Split(";")) {
+        $candidate = Join-Path $prefix "bin\windeployqt.exe"
+        if (Test-Path $candidate) { $deploy = $candidate; break }
+    }
+}
+if (-not $deploy -or -not (Test-Path $deploy)) {
+    throw "windeployqt.exe not found. Pass -QtBin D:\Qt\6.12.1\msvc2022_64\bin"
+}
+
+$name = "DAQ-Studio-$Version"
+$dist = Join-Path $buildDir "dist"
+$stage = Join-Path $dist $name
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+New-Item -ItemType Directory -Path $stage | Out-Null
+
+# the program, its libraries, the openDAQ modules and the programs that the help panel starts
+Copy-Item (Join-Path $binDir "daq_studio.exe") $stage
+Get-ChildItem $binDir -Filter *.dll | ForEach-Object { Copy-Item $_.FullName $stage }
+Get-ChildItem $binDir -Filter "example_*.exe" | ForEach-Object { Copy-Item $_.FullName $stage }
+
+$translations = Join-Path $binDir "translations"
+if (Test-Path $translations) { Copy-Item $translations (Join-Path $stage "translations") -Recurse }
+
+& $deploy --release --no-translations --no-system-d3d-compiler --no-opengl-sw (Join-Path $stage "daq_studio.exe")
+if ($LASTEXITCODE -ne 0) { throw "windeployqt failed" }
+
+$appDir = Join-Path $PSScriptRoot "..\.."
+Copy-Item (Join-Path $appDir "README.md") $stage -ErrorAction SilentlyContinue
+$docs = Join-Path $stage "docs"
+New-Item -ItemType Directory -Path $docs | Out-Null
+Get-ChildItem (Join-Path $appDir "docs") -Filter *.md | ForEach-Object { Copy-Item $_.FullName $docs }
+
+# a quick check that the packed program starts and finds its modules
+$selfTest = & (Join-Path $stage "daq_studio.exe") --self-test 2>&1 | Out-String
+Write-Host $selfTest
+if ($LASTEXITCODE -ne 0) { Write-Warning "self-test of the packed program returned $LASTEXITCODE" }
+
+$zip = Join-Path $dist "$name-win64.zip"
+if (Test-Path $zip) { Remove-Item $zip }
+Compress-Archive -Path $stage -DestinationPath $zip
+Write-Host "Portable package: $zip"
+
+# installer (optional)
+$iscc = $null
+foreach ($candidate in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")) {
+    if ($candidate -and (Test-Path $candidate)) { $iscc = $candidate; break }
+}
+if ($iscc) {
+    & $iscc "/DAppVersion=$Version" "/DSourceDir=$stage" "/DOutputDir=$dist" (Join-Path $PSScriptRoot "daq_studio.iss")
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+    Write-Host "Installer: $(Join-Path $dist "$name-setup.exe")"
+} else {
+    Write-Host "Inno Setup 6 not found - only the zip was created. Install it from https://jrsoftware.org/isdl.php for a Setup.exe."
+}

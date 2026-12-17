@@ -1,4 +1,5 @@
 #include "core/math_engine.h"
+#include <QObject>
 
 #include <algorithm>
 
@@ -36,7 +37,7 @@ void MathEngine::reset()
 QString MathEngine::validate(const Channel& channel)
 {
     if (channel.mathInputs.isEmpty())
-        return QStringLiteral("請選擇至少一個輸入通道");
+        return QObject::tr("請選擇至少一個輸入通道");
     Expression e;
     const QString expr = channel.mathExpression.trimmed().isEmpty() ? QStringLiteral("a") : channel.mathExpression;
     return e.parse(expr, static_cast<int>(channel.mathInputs.size()));

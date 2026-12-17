@@ -1,5 +1,6 @@
 #include "ui/main_window.h"
 
+#include <QActionGroup>
 #include <QApplication>
 #include <QDateTime>
 #include <QDialog>
@@ -630,6 +631,26 @@ void MainWindow::createActions()
         viewMenu->addAction(dock->toggleViewAction());
     viewMenu->addSeparator();
     viewMenu->addAction(tr("顯示選項…"), this, [this] { showOptionsDialog(this); });
+    {
+        // Language / 語言: takes effect at the next start
+        auto* languageMenu = viewMenu->addMenu(QStringLiteral("Language / 語言"));
+        auto* group = new QActionGroup(this);
+        const QString current = QSettings().value(QStringLiteral("language"), QStringLiteral("zh_TW")).toString();
+        for (const auto& entry : {std::make_pair(QStringLiteral("zh_TW"), QStringLiteral("繁體中文")), std::make_pair(QStringLiteral("en"), QStringLiteral("English"))})
+        {
+            auto* action = languageMenu->addAction(entry.second);
+            action->setCheckable(true);
+            action->setChecked(current.startsWith(entry.first.left(2)));
+            group->addAction(action);
+            const QString code = entry.first;
+            connect(action, &QAction::triggered, this,
+                    [this, code]
+                    {
+                        QSettings().setValue(QStringLiteral("language"), code);
+                        QMessageBox::information(this, QStringLiteral("Language / 語言"), QStringLiteral("Restart DAQ Studio to apply the language.\n請重新啟動 DAQ Studio 套用語言。"));
+                    });
+        }
+    }
     themeAction_ = viewMenu->addAction(tr("深色主題"));
     themeAction_->setCheckable(true);
     themeAction_->setChecked(Theme::instance().dark());

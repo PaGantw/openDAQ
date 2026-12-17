@@ -1,4 +1,5 @@
 #include "core/dsp.h"
+#include <QObject>
 
 #include <QStringList>
 
@@ -50,11 +51,11 @@ public:
         {
             skip();
             if (pos_ >= s_.size())
-                return QStringLiteral("公式是空的");
+                return QObject::tr("公式是空的");
             e_.root_ = sum();
             skip();
             if (pos_ < s_.size())
-                return QStringLiteral("公式第 %1 個字元無法解讀：%2").arg(pos_ + 1).arg(s_.mid(pos_, 8));
+                return QObject::tr("公式第 %1 個字元無法解讀：%2").arg(pos_ + 1).arg(s_.mid(pos_, 8));
         }
         catch (const QString& message)
         {
@@ -145,14 +146,14 @@ private:
     {
         skip();
         if (pos_ >= s_.size())
-            throw QStringLiteral("公式不完整");
+            throw QObject::tr("公式不完整");
         const QChar c = s_[pos_];
         if (c == QLatin1Char('('))
         {
             ++pos_;
             const int inner = sum();
             if (!eat(QLatin1Char(')')))
-                throw QStringLiteral("缺少右括號 )");
+                throw QObject::tr("缺少右括號 )");
             return inner;
         }
         if (c.isDigit() || c == QLatin1Char('.'))
@@ -170,7 +171,7 @@ private:
             bool ok = false;
             const double value = s_.mid(start, pos_ - start).toDouble(&ok);
             if (!ok)
-                throw QStringLiteral("數字格式錯誤：%1").arg(s_.mid(start, pos_ - start));
+                throw QObject::tr("數字格式錯誤：%1").arg(s_.mid(start, pos_ - start));
             Expression::Node n;
             n.number = value;
             return add(n);
@@ -196,14 +197,14 @@ private:
                     if (f.args == 2)
                     {
                         if (!eat(QLatin1Char(',')))
-                            throw QStringLiteral("函數 %1 需要兩個參數").arg(name);
+                            throw QObject::tr("函數 %1 需要兩個參數").arg(name);
                         n.right = sum();
                     }
                     if (!eat(QLatin1Char(')')))
-                        throw QStringLiteral("函數 %1 缺少右括號").arg(name);
+                        throw QObject::tr("函數 %1 缺少右括號").arg(name);
                     return add(n);
                 }
-                throw QStringLiteral("不認識的函數：%1").arg(name);
+                throw QObject::tr("不認識的函數：%1").arg(name);
             }
             if (name == QLatin1String("pi") || name == QLatin1String("e"))
             {
@@ -215,15 +216,15 @@ private:
             {
                 const int index = name[0].unicode() - 'a';
                 if (index >= vars_)
-                    throw QStringLiteral("變數 %1 沒有指定輸入通道").arg(name);
+                    throw QObject::tr("變數 %1 沒有指定輸入通道").arg(name);
                 Expression::Node n;
                 n.type = Expression::Node::Variable;
                 n.index = index;
                 return add(n);
             }
-            throw QStringLiteral("不認識的名稱：%1（變數請用 a、b、c…）").arg(name);
+            throw QObject::tr("不認識的名稱：%1（變數請用 a、b、c…）").arg(name);
         }
-        throw QStringLiteral("公式第 %1 個字元無法解讀：%2").arg(pos_ + 1).arg(c);
+        throw QObject::tr("公式第 %1 個字元無法解讀：%2").arg(pos_ + 1).arg(c);
     }
 
     Expression& e_;

@@ -1,4 +1,5 @@
 #include "ui/panels.h"
+#include <QObject>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -176,7 +177,7 @@ void YtPanel::updateCursorInfo()
             line += QStringLiteral("  Δ=%1").arg(fmt(vb - va));
             const auto s = c->buffer->stats(std::min(plot_->cursorA(), plot_->cursorB()), std::max(plot_->cursorA(), plot_->cursorB()));
             if (s.count > 0)
-                line += QStringLiteral("  最小 %1  最大 %2  平均 %3  RMS %4  峰峰 %5")
+                line += QObject::tr("  最小 %1  最大 %2  平均 %3  RMS %4  峰峰 %5")
                             .arg(fmt(s.min), fmt(s.max), fmt(s.mean), fmt(s.rms), fmt(s.peakToPeak));
         }
         lines << line;
