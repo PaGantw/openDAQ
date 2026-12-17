@@ -57,7 +57,7 @@ figure img:hover{transform:scale(1.01)}figcaption{font-size:13px;color:var(--mut
 .vcard{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:14px;cursor:pointer}.vcard:hover{border-color:var(--accent)}
 .vcard b{display:block;margin-bottom:4px}.vcard span{font-size:13px;color:var(--muted)}
 dialog{border:0;border-radius:16px;padding:0;background:#0b0e14;color:#fff;width:min(960px,94vw);box-shadow:0 20px 80px #000a}
-dialog::backdrop{background:#000b}dialog video{width:100%;display:block;max-height:78vh;background:#000}
+dialog::backdrop{background:#000b}dialog video{width:100%;display:block;max-height:78vh;background:#000}video::cue{font-size:20px;background:rgba(0,0,0,.75);color:#fff}
 dialog .bar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px}dialog .bar button{background:#2a3342;color:#fff;border:0;border-radius:999px;padding:6px 16px;cursor:pointer}
 #lb{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:50;cursor:zoom-out}#lb.on{display:flex}#lb img{max-width:96vw;max-height:94vh;border-radius:8px}
 #none{display:none;text-align:center;color:var(--muted);padding:40px}mark{background:#ffe27a;color:#000;border-radius:3px}
@@ -118,26 +118,13 @@ def srt_time(t):
 
 def make_video(outdir, imgdir, size, name, title, slides, seconds=6):
     tmp = os.path.join(outdir, "_frames_" + name); os.makedirs(tmp, exist_ok=True)
-    font = ImageFont.truetype(FONT, size) if FONT else None
-    W, H = 1280, 800
+    W, H = 1280, 720
     srt = []
+    # The captions are NOT burned into the picture: the player shows them from the subtitle track (once, and the viewer can switch them off)
     for i, (img, cap) in enumerate(slides):
         im = Image.open(os.path.join(imgdir, img + ".png")).convert("RGB")
-        im.thumbnail((W, H - 110)); canvas = Image.new("RGB", (W, H), (24, 28, 36))
-        canvas.paste(im, ((W - im.width) // 2, 0))
-        d = ImageDraw.Draw(canvas)
-        d.rectangle([0, H - 110, W, H], fill=(16, 18, 24))
-        spaced = " " in cap
-        lines, line = [], ""
-        for word in (cap.split(" ") if spaced else list(cap)):
-            trial = (line + " " + word) if (line and spaced) else line + word
-            if d.textlength(trial, font=font) > W - 60:
-                lines.append(line); line = word
-            else:
-                line = trial
-        lines.append(line)
-        for k, l in enumerate(lines[:2]):
-            d.text((30, H - 100 + k * 44), l, font=font, fill=(255, 255, 255))
+        im.thumbnail((W, H - 70)); canvas = Image.new("RGB", (W, H), (24, 28, 36))
+        canvas.paste(im, ((W - im.width) // 2, 20))
         canvas.save(os.path.join(tmp, f"f{i:02}.png"))
         srt.append(f"{i + 1}\n{srt_time(i * seconds)} --> {srt_time((i + 1) * seconds - 0.1)}\n{cap}\n")
     vdir = os.path.join(outdir, "videos"); os.makedirs(vdir, exist_ok=True)
