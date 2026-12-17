@@ -452,7 +452,7 @@ void MainWindow::openProject()
 
 void MainWindow::openRecording()
 {
-    const QString path = QFileDialog::getOpenFileName(this, tr("開啟錄製檔"), recordingPanel_->folder(), tr("錄製檔 (*.csv *.tdms)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("開啟錄製檔"), recordingPanel_->folder(), tr("錄製檔 (*.csv *.tdms *.h5 *.hdf5)"));
     if (path.isEmpty())
         return;
     const QString error = openRecordingFile(path);

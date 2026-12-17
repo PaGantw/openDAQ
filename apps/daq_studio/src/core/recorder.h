@@ -40,6 +40,7 @@ struct RecordSettings
     QString baseName = QStringLiteral("recording");
     bool csv = true;
     bool tdms = false;
+    bool hdf5 = false;
 
     double maxSeconds = 0.0;  // 0 = until stopped
     qint64 maxBytes = 0;      // 0 = unlimited (per format)

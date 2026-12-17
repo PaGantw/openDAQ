@@ -19,6 +19,7 @@
 
 #include "core/acquisition_engine.h"
 #include "core/channel_registry.h"
+#include "core/hdf5_io.h"
 #include "core/recorder.h"
 
 namespace daq_studio
@@ -48,6 +49,9 @@ RecordingPanel::RecordingPanel(ChannelRegistry& registry, AcquisitionEngine& eng
     baseName_ = new QLineEdit(QStringLiteral("recording"), this);
     csv_ = new QCheckBox(tr("CSV"), this);
     tdms_ = new QCheckBox(tr("TDMS"), this);
+    hdf5_ = new QCheckBox(tr("HDF5"), this);
+    hdf5_->setToolTip(hdf5Supported() ? tr("HDF5（.h5），MATLAB 用 h5read、Python 用 h5py 讀取") : tr("這個版本未包含 HDF5 支援"));
+    hdf5_->setEnabled(hdf5Supported());
     csv_->setChecked(true);
     duration_ = new QDoubleSpinBox(this);
     duration_->setRange(0.0, 1e7);
@@ -63,6 +67,7 @@ RecordingPanel::RecordingPanel(ChannelRegistry& registry, AcquisitionEngine& eng
     grid->addWidget(baseName_, row, 1);
     grid->addWidget(csv_, row, 2);
     grid->addWidget(tdms_, row, 3);
+    grid->addWidget(hdf5_, row, 4);
     ++row;
     grid->addWidget(new QLabel(tr("錄製長度"), this), row, 0);
     grid->addWidget(duration_, row, 1);
@@ -140,6 +145,7 @@ void RecordingPanel::loadSettings()
     baseName_->setText(s.value(QStringLiteral("recording/name"), QStringLiteral("recording")).toString());
     csv_->setChecked(s.value(QStringLiteral("recording/csv"), true).toBool());
     tdms_->setChecked(s.value(QStringLiteral("recording/tdms"), false).toBool());
+    hdf5_->setChecked(hdf5Supported() && s.value(QStringLiteral("recording/hdf5"), false).toBool());
     duration_->setValue(s.value(QStringLiteral("recording/duration"), 0.0).toDouble());
     level_->setValue(s.value(QStringLiteral("recording/level"), 0.0).toDouble());
     pre_->setValue(s.value(QStringLiteral("recording/pre"), 0.5).toDouble());
@@ -154,6 +160,7 @@ void RecordingPanel::saveSettings() const
     s.setValue(QStringLiteral("recording/name"), baseName_->text());
     s.setValue(QStringLiteral("recording/csv"), csv_->isChecked());
     s.setValue(QStringLiteral("recording/tdms"), tdms_->isChecked());
+    s.setValue(QStringLiteral("recording/hdf5"), hdf5_->isChecked());
     s.setValue(QStringLiteral("recording/duration"), duration_->value());
     s.setValue(QStringLiteral("recording/level"), level_->value());
     s.setValue(QStringLiteral("recording/pre"), pre_->value());
@@ -198,6 +205,7 @@ void RecordingPanel::toggle()
     s.baseName = baseName_->text().trimmed().isEmpty() ? QStringLiteral("recording") : baseName_->text().trimmed();
     s.csv = csv_->isChecked();
     s.tdms = tdms_->isChecked();
+    s.hdf5 = hdf5_->isChecked();
     s.maxSeconds = duration_->value();
     s.triggered = triggered_->isChecked();
     s.triggerChannelId = triggerChannel_->currentData().toString();
@@ -237,7 +245,7 @@ void RecordingPanel::update()
 {
     const auto state = recorder_.state();
     const bool idle = state == Recorder::State::Idle;
-    for (QWidget* w : std::initializer_list<QWidget*>{folder_, baseName_, csv_, tdms_, duration_, triggered_, triggerChannel_, level_, edge_, pre_, post_})
+    for (QWidget* w : std::initializer_list<QWidget*>{folder_, baseName_, csv_, tdms_, hdf5_, duration_, triggered_, triggerChannel_, level_, edge_, pre_, post_})
         w->setEnabled(idle);
     const bool trig = triggered_->isChecked();
     for (QWidget* w : std::initializer_list<QWidget*>{triggerChannel_, level_, edge_, pre_, post_})

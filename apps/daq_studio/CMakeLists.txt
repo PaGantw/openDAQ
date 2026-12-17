@@ -47,6 +47,8 @@ set(DAQ_STUDIO_CORE_SOURCES
     src/core/report_writer.h
     src/core/report_writer.cpp
     src/core/user_store.h
+    src/core/hdf5_io.h
+    src/core/hdf5_io.cpp
     src/core/user_store.cpp
     src/core/dsp.h
     src/core/dsp.cpp
@@ -105,6 +107,65 @@ add_library(daq_studio_core STATIC ${DAQ_STUDIO_CORE_SOURCES})
 target_include_directories(daq_studio_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(daq_studio_core PUBLIC cxx_std_17)
 target_link_libraries(daq_studio_core PUBLIC daq::opendaq Qt6::Core Qt6::Gui Qt6::Network)
+# Optional HDF5 recording (MATLAB: h5read). A system/vcpkg HDF5 is used when found, otherwise HDF5 is built from source
+# (static, no zlib/szip). Turn off with -DDAQ_STUDIO_ENABLE_HDF5=OFF; the app then just hides the HDF5 option.
+option(DAQ_STUDIO_ENABLE_HDF5 "Build DAQ Studio with HDF5 recording support" ON)
+if(DAQ_STUDIO_ENABLE_HDF5)
+    find_package(HDF5 COMPONENTS C QUIET)
+    if(HDF5_FOUND)
+        set(DAQ_STUDIO_HDF5_TARGET HDF5::HDF5)
+        if(NOT TARGET HDF5::HDF5)
+            add_library(daq_studio_hdf5_system INTERFACE)
+            target_include_directories(daq_studio_hdf5_system INTERFACE ${HDF5_INCLUDE_DIRS})
+            target_link_libraries(daq_studio_hdf5_system INTERFACE ${HDF5_LIBRARIES})
+            set(DAQ_STUDIO_HDF5_TARGET daq_studio_hdf5_system)
+        endif()
+        message(STATUS "DAQ Studio: using HDF5 ${HDF5_VERSION}")
+    else()
+        include(FetchContent)
+        set(HDF5_ENABLE_Z_LIB_SUPPORT OFF CACHE BOOL "" FORCE)
+        set(HDF5_ENABLE_SZIP_SUPPORT OFF CACHE BOOL "" FORCE)
+        set(HDF5_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+        set(HDF5_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+        set(HDF5_BUILD_CPP_LIB OFF CACHE BOOL "" FORCE)
+        set(HDF5_BUILD_HL_LIB OFF CACHE BOOL "" FORCE)
+        set(HDF5_BUILD_FORTRAN OFF CACHE BOOL "" FORCE)
+        set(HDF5_BUILD_JAVA OFF CACHE BOOL "" FORCE)
+        set(HDF5_ENABLE_PARALLEL OFF CACHE BOOL "" FORCE)
+        set(HDF5_ENABLE_THREADSAFE OFF CACHE BOOL "" FORCE)
+        set(HDF5_BUILD_UTILS OFF CACHE BOOL "" FORCE)
+        set(HDF5_BUILD_STATIC_TOOLS OFF CACHE BOOL "" FORCE)
+        set(HDF5_EXTERNALLY_CONFIGURED ON CACHE BOOL "" FORCE)
+        set(HDF5_ENABLE_MIRROR_VFD OFF CACHE BOOL "" FORCE)
+        set(HDF5_ENABLE_ROS3_VFD OFF CACHE BOOL "" FORCE)
+        set(HDF5_ENABLE_HDFS OFF CACHE BOOL "" FORCE)
+        set(HDF5_ENABLE_MAP_API OFF CACHE BOOL "" FORCE)
+        set(HDF5_ENABLE_SUBFILING_VFD OFF CACHE BOOL "" FORCE)
+        set(HDF5_ENABLE_DIRECT_VFD OFF CACHE BOOL "" FORCE)
+        set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+        set(HDF5_BUILD_UTILS OFF CACHE BOOL "" FORCE)
+        set(HDF5_ENABLE_SANITIZERS OFF CACHE BOOL "" FORCE)
+        set(HDF5_INSTALL_NO_DEVELOPMENT ON CACHE BOOL "" FORCE)
+        set(BUILD_SHARED_LIBS_SAVED ${BUILD_SHARED_LIBS})
+        set(BUILD_SHARED_LIBS OFF)
+        FetchContent_Declare(daq_studio_hdf5
+            GIT_REPOSITORY https://github.com/HDFGroup/hdf5.git
+            GIT_TAG hdf5_1.14.6
+            GIT_SHALLOW TRUE)
+        FetchContent_MakeAvailable(daq_studio_hdf5)
+        set(BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS_SAVED})
+        if(TARGET hdf5-static)
+            set(DAQ_STUDIO_HDF5_TARGET hdf5-static)
+        elseif(TARGET hdf5::hdf5-static)
+            set(DAQ_STUDIO_HDF5_TARGET hdf5::hdf5-static)
+        endif()
+        message(STATUS "DAQ Studio: built HDF5 from source (target ${DAQ_STUDIO_HDF5_TARGET})")
+    endif()
+    if(DAQ_STUDIO_HDF5_TARGET)
+        target_link_libraries(daq_studio_core PUBLIC ${DAQ_STUDIO_HDF5_TARGET})
+        target_compile_definitions(daq_studio_core PRIVATE DAQ_STUDIO_HAS_HDF5)
+    endif()
+endif()
 # openDAQ headers use identifiers such as "signals"; disable Qt's lowercase
 # keyword macros and use Q_SIGNALS / Q_SLOTS / Q_EMIT instead.
 target_compile_definitions(daq_studio_core PUBLIC QT_NO_KEYWORDS)
