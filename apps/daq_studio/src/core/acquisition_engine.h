@@ -91,6 +91,7 @@ private:
     std::thread dispatchThread_;
     std::mutex queueMutex_;
     std::condition_variable queueCv_;
+    std::condition_variable spaceCv_;
     std::deque<Block> queue_;
     size_t queuedSamples_ = 0;
     bool dispatchDone_ = false;
