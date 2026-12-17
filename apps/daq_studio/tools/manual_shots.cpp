@@ -1,12 +1,13 @@
 // Takes the screenshots for the user manual from the real program, driven by a script, with the simulated devices.
 // Red frames with numbers mark the parts the manual talks about.
-// Usage: daq_studio_manual_shots <module-path> <output-folder>
+// Usage: daq_studio_manual_shots <module-path> <output-folder> [en]
 #include <QApplication>
 #include <QDialog>
 #include <QDir>
 #include <QDockWidget>
 #include <QFile>
 #include <QLineEdit>
+#include <QMap>
 #include <QMenu>
 #include <QMenuBar>
 #include <QAction>
@@ -18,6 +19,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QTranslator>
 #include <QToolBar>
 #include <QToolButton>
 
@@ -26,6 +28,7 @@
 #include "core/report_writer.h"
 #include "core/user_store.h"
 #include "ui/channel_table_widget.h"
+#include "ui/dashboard_page.h"
 #include "ui/main_window.h"
 #include "ui/math_dialog.h"
 #include "ui/playback_page.h"
@@ -88,9 +91,14 @@ void save(const QString& name, QWidget* base, const std::vector<Mark>& marks = {
 
 QAction* findAction(QWidget* root, const QString& text)
 {
+    // the Chinese text or its English translation
+    static const QMap<QString, QString> english{{QStringLiteral("新增裝置"), QStringLiteral("Add device")}, {QStringLiteral("顯示選項"), QStringLiteral("Display options")}};
     for (auto* a : root->findChildren<QAction*>())
-        if (a->text().remove(QLatin1Char('&')).startsWith(text))
+    {
+        const QString t = a->text().remove(QLatin1Char('&'));
+        if (t.startsWith(text) || t.startsWith(english.value(text, QStringLiteral("\x01"))))
             return a;
+    }
     return nullptr;
 }
 
@@ -131,6 +139,13 @@ int main(int argc, char** argv)
     QApplication::setOrganizationName(QStringLiteral("manual"));
     QApplication::setApplicationName(QStringLiteral("manual"));
     QApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+    QTranslator translator;
+    if (argc > 3 && QString::fromLocal8Bit(argv[3]).startsWith(QLatin1String("en")))
+    {
+        if (!translator.load(QStringLiteral("daq_studio_en"), QString::fromLocal8Bit(argv[1]) + QStringLiteral("/translations")))
+            return 3;
+        QCoreApplication::installTranslator(&translator);
+    }
     outDir = QString::fromLocal8Bit(argv[2]);
     QDir().mkpath(outDir);
     QTemporaryDir recordings;
@@ -156,7 +171,7 @@ int main(int argc, char** argv)
     w.startAcquisition();
     QTest::qWait(4000);
     save(QStringLiteral("03_live"), &w,
-         {{dock(w, "deviceDock"), {}, 1}, {toolbar, {}, 2}, {dock(w, "channelDock"), {}, 3}, {w.findChild<QTabWidget*>(), {}, 4}});
+         {{toolbar, {}, 1}, {dock(w, "deviceDock"), {}, 2}, {dock(w, "channelDock"), {}, 3}, {w.findChild<DashboardPage*>(), {}, 4}});
 
     // panels
     for (const char* type : {"gauge", "bar", "xy", "fft", "numeric"})
