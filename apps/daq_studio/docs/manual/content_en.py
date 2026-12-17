@@ -14,7 +14,7 @@ VIDEOS = [
     ]),
     ("v3_analysis_and_alarm", "Video 3: Math channels, alarms and test sequences", [
         ("09_math_dialog", "Analysis > Math channel: build a new channel from a formula or a filter, no programming needed"),
-        ("10_alarms", "On the Alarms tab: limits that are exceeded are logged and shown in the status bar"),
+        ("10_alarms", "Limits are set in the channel table; the Alarms tab has hysteresis, delay and the event log, and the status bar shows active alarms"),
         ("11_sequence_editor", "Test sequence tab: add steps (wait, check range, check average ...)"),
         ("12_sequence_result", "Click Run: every step shows pass or fail with the measured value"),
         ("13_report_dialog", "Write the result to a PDF report"),
@@ -42,7 +42,7 @@ SECTIONS = [
     ("3. Connect a device", "Devices are found on the local network or entered by address. Channels and sample rates are detected from the device, so nothing has to be configured per model.", [
         ("02_add_device", "Add device dialog: found devices or a manual address")],
      ["Click Add device in the toolbar. Found devices are listed; double-click one to connect.",
-      "If nothing is found, type an address: daq.lt://<IP>/stream (WebSocket streaming), daq.nd://<IP> (native streaming) or daq.opcua://<IP>.",
+      "If nothing is found, type an address: daq.lt://<IP>/stream (WebSocket streaming), daq.nd://<IP> (native streaming).",
       "Without hardware, click Simulated devices to try every function.",
       "Note (BMX60): only one openDAQ stream is allowed at a time. While DAQ Studio is connected, the device web page shows Streaming not possible.",
       "Sensor type and range of a BMX60 are set on the device's own web page."], "v1_connect_and_view"),
@@ -77,7 +77,7 @@ SECTIONS = [
         ("09_math_dialog", "Math channel dialog")],
      ["Analysis > Math channel: build a new channel from a formula (using other channels) or a filter.",
       "The new channel behaves like any other: show it, record it, set alarms on it.",
-      "Math and filters are implemented as openDAQ function blocks; right-click > Help shows the matching code."], "v3_analysis_and_alarm"),
+      "Math and filters are DAQ Studio's own calculation engine (not openDAQ function blocks); right-click > Help shows the description and examples."], "v3_analysis_and_alarm"),
     ("9. Alarms", "", [
         ("10_alarms", "Alarms tab: (1) the log of exceeded limits")],
      ["Set limits in the channel table to switch alarms on.",
@@ -92,12 +92,12 @@ SECTIONS = [
       "A failed step is shown in red and the text 'The test sequence has failed steps' appears below.",
       "The report is an A4 PDF with the measurement info, statistics and test result (optionally with gap statistics)."], "v3_analysis_and_alarm"),
     ("11. Project files", "", [],
-     ["File > Save project stores connections, channel settings, panels, alarms and test sequences; opening it restores them."], None),
+     ["File > Save project stores device connections, channel settings (including alarm limits), math channels and the dashboard layout; opening it restores them. Test sequences are not part of the project file: save and load them with the buttons on the Test sequence tab."], None),
     ("12. Users and permissions", "", [
         ("15_login", "Login window"),
         ("14_users", "User management (administrator)")],
-     ["Three roles: Operator (watch and basic operation), Engineer (settings, recording, analysis), Administrator (also user management).",
-      "Passwords are stored salted and hashed; the first user has to be created by an administrator.",
+     ["Three roles: Operator (can acquire, record and run test sequences), Engineer (can also change devices, channels, math channels and project files), Administrator (can also manage users).",
+      "Accounts are optional: with no user at all the program needs no login. The first user has to be an administrator. Passwords are stored salted and hashed.",
       "Note: once the first user exists, every start needs a login, and the last administrator cannot be deleted in the window. To go back to no login, press Disable login... in the user management window (this deletes all users), or close the program and delete %APPDATA%\\DAQ Studio\\DAQ Studio\\users.json."], None),
     ("13. Explain mode: see how it is programmed", "One purpose of this program is to help customers develop with openDAQ.", [
         ("18_explain", "(1) code panel: description, examples, how DAQ Studio does it")],
@@ -111,7 +111,7 @@ SECTIONS = [
      ["Show gaps in the waveform, draw every sample point (or limit the maximum number of points), show gap statistics in the playback table.",
       "Language: View > Language; or --language en on the command line."], None),
     ("15. Troubleshooting", "", [], [
-        "No device found: computer and device must be in the same network; link-local (169.254.x.x) devices must be entered by address.",
+        "No device found: computer and device must be in the same network; if the device is not listed, type its address (for example a link-local 169.254.x.x device).",
         "Connection refused or the device page says Streaming not possible: a BMX60 allows one stream at a time, close other connections.",
         "Data gaps: mostly caused by a receiver that stalls (the device buffers only about 0.1 - 0.2 s). Use a wired network with a good adapter and avoid heavy UI work while recording.",
         "Recording files too large: use HDF5 or TDMS, or switch on splitting."], None),
