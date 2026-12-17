@@ -91,6 +91,9 @@ $docs = Join-Path $stage "docs"
 New-Item -ItemType Directory -Path $docs | Out-Null
 Get-ChildItem (Join-Path $appDir "docs") -Filter *.md | ForEach-Object { Copy-Item $_.FullName $docs }
 
+# license texts of the program and of the libraries in it (Qt, HDF5, Boost, ...)
+Copy-Item (Join-Path $appDir "packaging\licenses") (Join-Path $stage "licenses") -Recurse
+
 # the manuals that the Help menu and the Start menu open
 $manual = Join-Path $stage "manual"
 New-Item -ItemType Directory -Path $manual | Out-Null
