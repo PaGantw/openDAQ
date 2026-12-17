@@ -215,6 +215,11 @@ void RecordingPanel::toggle()
     Q_EMIT message(s.triggered ? tr("等待觸發…") : tr("開始錄製到 %1").arg(s.folder));
 }
 
+QString RecordingPanel::folder() const
+{
+    return folder_->text();
+}
+
 QString RecordingPanel::startNow()
 {
     if (recorder_.state() == Recorder::State::Idle)
@@ -243,13 +248,15 @@ void RecordingPanel::update()
     if (state == Recorder::State::Armed)
         status_->setText(tr("等待觸發…"));
     else if (state == Recorder::State::Recording)
-        status_->setText(tr("錄製中 %1 秒，%2").arg(recorder_.recordedSeconds(), 0, 'f', 1).arg(sizeText(recorder_.bytesWritten())));
+        status_->setText(tr("錄製中 %1 秒，%2").arg(recorder_.recordedSeconds(), 0, 'f', 1).arg(sizeText(recorder_.bytesWritten())) +
+                         (recorder_.missingSamples() > 0 ? tr("，缺漏 %1 筆").arg(recorder_.missingSamples()) : QString()));
     else if (!lastFiles_.isEmpty())
     {
         QStringList links;
         for (const auto& f : lastFiles_)
             links << QStringLiteral("<a href=\"%1\">%2</a>").arg(QUrl::fromLocalFile(QFileInfo(f).absolutePath()).toString(), QFileInfo(f).fileName().toHtmlEscaped());
-        status_->setText(tr("上次錄製：") + links.join(QStringLiteral("、")));
+        status_->setText(tr("上次錄製：") + links.join(QStringLiteral("、")) +
+                         (recorder_.missingSamples() > 0 ? tr("（缺漏 %1 筆，檔案中留空）").arg(recorder_.missingSamples()) : QString()));
         status_->setOpenExternalLinks(true);
     }
     else

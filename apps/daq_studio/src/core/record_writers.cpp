@@ -25,10 +25,13 @@ void openBinary(std::ofstream& file, const QString& path)
 #endif
 }
 
-void appendNumber(std::string& out, double v)
+// NaN (missing sample) becomes an empty field.
+void appendNumber(std::string& out, double v, int digits = 9)
 {
+    if (std::isnan(v))
+        return;
     char buf[40];
-    const auto result = std::to_chars(buf, buf + sizeof(buf), v, std::chars_format::general, 9);
+    const auto result = std::to_chars(buf, buf + sizeof(buf), v, std::chars_format::general, digits);
     out.append(buf, result.ptr);
 }
 
@@ -106,6 +109,7 @@ QString CsvWriter::open(const QString& path, const std::vector<RecordChannelInfo
     close();
     files_.clear();
     bytes_ = 0;
+    failed_ = false;
     groupOfChannel_.assign(channels.size(), -1);
     slotOfChannel_.assign(channels.size(), 0);
 
@@ -182,7 +186,7 @@ void CsvWriter::flush(Group& g, bool all)
     out.reserve(rows * (12 + 12 * g.values.size()));
     for (size_t r = 0; r < rows; ++r)
     {
-        appendNumber(out, g.times[r]);
+        appendNumber(out, g.times[r], 12);  // 9 digits are not enough for 40 kS/s after 1000 s
         for (const auto& col : g.values)
         {
             out.push_back(',');
@@ -191,6 +195,7 @@ void CsvWriter::flush(Group& g, bool all)
         out.push_back('\n');
     }
     g.file.write(out.data(), static_cast<std::streamsize>(out.size()));
+    failed_ = failed_ || !g.file;
     bytes_ += static_cast<qint64>(out.size());
     g.written += rows;
     g.times.erase(g.times.begin(), g.times.begin() + static_cast<std::ptrdiff_t>(rows));
@@ -204,7 +209,10 @@ void CsvWriter::close()
     {
         flush(*g, true);
         if (g->file.is_open())
+        {
             g->file.close();
+            failed_ = failed_ || !g->file;
+        }
     }
     groups_.clear();
 }
@@ -216,6 +224,7 @@ QString TdmsWriter::open(const QString& path, const std::vector<RecordChannelInf
     close();
     files_.clear();
     bytes_ = 0;
+    failed_ = false;
     channels_ = channels;
     pending_.assign(channels.size(), {});
     firstSegment_ = true;
@@ -298,7 +307,7 @@ void TdmsWriter::flushSegment()
             if (hasRate)
             {
                 writeTimestampProperty(meta, QStringLiteral("wf_start_time"), startTime_);
-                writeDoubleProperty(meta, QStringLiteral("wf_start_offset"), 0.0);
+                writeDoubleProperty(meta, QStringLiteral("wf_start_offset"), info.startOffset);
                 writeDoubleProperty(meta, QStringLiteral("wf_increment"), 1.0 / info.sampleRate);
             }
         }
@@ -330,6 +339,7 @@ void TdmsWriter::flushSegment()
         file_.write(reinterpret_cast<const char*>(pending_[idx].data()), static_cast<std::streamsize>(pending_[idx].size() * sizeof(double)));
         pending_[idx].clear();
     }
+    failed_ = failed_ || !file_;
     bytes_ += static_cast<qint64>(lead.data.size() + meta.data.size() + rawBytes);
     firstSegment_ = false;
 }
@@ -340,6 +350,7 @@ void TdmsWriter::close()
     {
         flushSegment();
         file_.close();
+        failed_ = failed_ || !file_;
     }
 }
 

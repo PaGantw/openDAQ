@@ -123,11 +123,14 @@ QString readCsvRecording(const QString& path, std::vector<LoadedChannel>& channe
         for (int c = 1; c < columns; ++c)
         {
             auto& ch = channels[static_cast<size_t>(c - 1)];
+            const double v = fields[c].toDouble(&ok);
+            if (!ok || !std::isfinite(v))
+                continue;  // empty field: this sample is missing
             ch.t.push_back(t);
-            ch.v.push_back(fields[c].toDouble());
+            ch.v.push_back(v);
         }
     }
-    if (!haveHeader || channels.empty() || channels[0].t.empty())
+    if (!haveHeader || std::all_of(channels.begin(), channels.end(), [](const LoadedChannel& ch) { return ch.t.empty(); }))
         return QStringLiteral("檔案內沒有資料");
     if (rate <= 0.0 && channels[0].t.size() > 1)
     {
@@ -381,12 +384,17 @@ QString readTdmsRecording(const QString& path, std::vector<LoadedChannel>& chann
         const int open = name.lastIndexOf(QLatin1String("/'"));
         ch.name = open >= 0 ? name.mid(open + 2, name.size() - open - 3).replace(QLatin1String("''"), QLatin1String("'")) : name;
         ch.unit = obj.unit;
-        ch.v = obj.values;
         const double dt = obj.increment > 0.0 ? obj.increment : 1.0;
         ch.sampleRate = obj.increment > 0.0 ? 1.0 / obj.increment : 0.0;
-        ch.t.resize(ch.v.size());
-        for (size_t i = 0; i < ch.t.size(); ++i)
-            ch.t[i] = obj.offset + static_cast<double>(i) * dt;
+        ch.t.reserve(obj.values.size());
+        ch.v.reserve(obj.values.size());
+        for (size_t i = 0; i < obj.values.size(); ++i)
+        {
+            if (!std::isfinite(obj.values[i]))
+                continue;  // missing sample
+            ch.t.push_back(obj.offset + static_cast<double>(i) * dt);
+            ch.v.push_back(obj.values[i]);
+        }
         channels.push_back(std::move(ch));
     }
     if (channels.empty())

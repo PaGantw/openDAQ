@@ -34,6 +34,7 @@ struct RecordChannelInfo
     QString name;
     QString unit;
     double sampleRate = 0.0;  // Hz, 0 = unknown
+    double startOffset = 0.0;  // time of the first sample, seconds (negative with pre-trigger data)
 };
 
 // Writes recorded samples to one file format. Used from a single thread.
@@ -43,11 +44,13 @@ public:
     virtual ~RecordWriter() = default;
     // Creates the file(s). Returns an empty string on success, otherwise an error message.
     virtual QString open(const QString& pathWithoutExtension, const std::vector<RecordChannelInfo>& channels, double startUnixTime) = 0;
-    // Appends n samples of one channel (t = seconds since acquisition start).
+    // Appends n samples of one channel (t = seconds since the recording's time zero). All channels of the same
+    // rate must deliver the same evenly spaced times; the recorder passes NaN where samples are missing.
     virtual void append(int channel, const double* t, const double* v, size_t n) = 0;
     virtual void close() = 0;
     virtual QStringList files() const = 0;
     virtual qint64 bytesWritten() const = 0;
+    virtual bool failed() const = 0;  // a write did not succeed, e.g. the disk is full
 };
 
 // CSV: channels with the same sample rate share one file (columns: time, ch1, ch2 ...);
@@ -61,6 +64,7 @@ public:
     void close() override;
     QStringList files() const override { return files_; }
     qint64 bytesWritten() const override { return bytes_; }
+    bool failed() const override { return failed_; }
 
 private:
     struct Group
@@ -78,6 +82,7 @@ private:
     std::vector<int> slotOfChannel_;
     QStringList files_;
     qint64 bytes_ = 0;
+    bool failed_ = false;
 };
 
 // NI TDMS 2.0 file (opens in DIAdem, LabVIEW, Excel add-in, npTDMS ...). One group "Recording",
@@ -91,6 +96,7 @@ public:
     void close() override;
     QStringList files() const override { return files_; }
     qint64 bytesWritten() const override { return bytes_; }
+    bool failed() const override { return failed_; }
 
 private:
     void flushSegment();
@@ -102,6 +108,7 @@ private:
     double startTime_ = 0.0;
     QStringList files_;
     qint64 bytes_ = 0;
+    bool failed_ = false;
 };
 
 }  // namespace daq_studio

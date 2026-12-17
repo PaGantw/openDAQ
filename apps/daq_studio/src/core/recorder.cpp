@@ -1,5 +1,9 @@
 #include "core/recorder.h"
 
+#include <limits>
+
+#include <cmath>
+
 #include <QDateTime>
 #include <QDir>
 
@@ -11,6 +15,7 @@ namespace daq_studio
 namespace
 {
 // channels are delivered chunk by chunk, so keep a little more than preSeconds and cut exactly at the trigger
+constexpr double MaxGapSeconds = 60.0;  // a longer interruption ends the recording
 constexpr double PreMargin = 1.0;
 }  // namespace
 
@@ -51,6 +56,10 @@ QString Recorder::start(const std::vector<ChannelPtr>& channels, const RecordSet
     reachedLimit_.assign(channels_.size(), false);
     recordedSeconds_ = 0.0;
     bytes_ = 0;
+    missing_ = 0;
+    grid_.assign(channels_.size(), {});
+    baseT_ = 0.0;
+    gapTooLong_ = false;
 
     basePath_ = QDir(settings.folder).filePath(settings.baseName + QLatin1Char('_') + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")));
 
@@ -84,7 +93,7 @@ QString Recorder::openWriters()
 {
     std::vector<RecordChannelInfo> infos;
     for (const auto& c : channels_)
-        infos.push_back({c->name, c->unit, c->sampleRate});
+        infos.push_back({c->name, c->unit, c->sampleRate, baseT_});
     const double startUnix = static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0;
 
     writers_.clear();
@@ -114,8 +123,67 @@ void Recorder::closeWriters()
 
 void Recorder::writeSamples(int idx, const double* t, const double* v, size_t n)
 {
-    for (auto& w : writers_)
-        w->append(idx, t, v, n);
+    auto& grid = grid_[static_cast<size_t>(idx)];
+    const double rate = channels_[static_cast<size_t>(idx)]->sampleRate;
+    if (rate <= 0.0)
+    {
+        for (auto& w : writers_)
+            w->append(idx, t, v, n);
+        return;
+    }
+
+    const auto flush = [&](size_t from, size_t to)
+    {
+        if (to > from)
+            for (auto& w : writers_)
+                w->append(idx, t + from, v + from, to - from);
+    };
+    size_t from = 0;  // start of the part that is not written yet
+    for (size_t i = 0; i < n && !gapTooLong_; ++i)
+    {
+        const double previous = grid.started ? grid.lastT : baseT_ - 1.0 / rate;
+        const double steps = std::round((t[i] - previous) * rate);
+        if (steps < 1.0 && (!grid.started || t[i] <= previous))
+        {
+            // before the start of the file, or a second sample at the same time
+            flush(from, i);
+            from = i + 1;
+            continue;
+        }
+        if (steps > 1.0)
+        {
+            flush(from, i);
+            from = i;
+            if (steps > MaxGapSeconds * rate)
+            {
+                gapTooLong_ = true;
+                return;
+            }
+            const size_t count = static_cast<size_t>(steps) - 1;
+            std::vector<double> times(count);
+            const std::vector<double> empty(count, std::numeric_limits<double>::quiet_NaN());
+            for (size_t k = 0; k < count; ++k)
+                times[k] = previous + static_cast<double>(k + 1) / rate;
+            for (auto& w : writers_)
+                w->append(idx, times.data(), empty.data(), count);
+            if (grid.started)  // channels that begin a little later than the first one have no gap
+                missing_ += count;
+        }
+        grid.started = true;
+        grid.lastT = t[i];
+    }
+    flush(from, n);
+}
+
+bool Recorder::checkErrors()
+{
+    const bool failed = std::any_of(writers_.begin(), writers_.end(), [](const auto& w) { return w->failed(); });
+    if (!failed && !gapTooLong_)
+        return false;
+    Q_EMIT errorOccurred(failed ? QStringLiteral("寫入檔案失敗，可能是磁碟空間不足，已停止錄製")
+                                : QStringLiteral("資料中斷超過 %1 秒，已停止錄製").arg(MaxGapSeconds));
+    finishLocked();
+    return true;
 }
 
 void Recorder::finishLocked()
@@ -186,6 +254,15 @@ void Recorder::onSamples(const ChannelPtr& channel, const double* t, const doubl
         triggerT_ = t[triggerAt];
         t0_ = triggerT_;
         haveT0_ = true;
+        // the file starts at the earliest buffered sample inside the pre-trigger time
+        baseT_ = triggerAt > 0 ? std::max(t[0] - t0_, -settings_.preSeconds) : 0.0;
+        for (const auto& p : pre_)
+            for (const double time : p.t)
+                if (triggerT_ - time <= settings_.preSeconds)
+                {
+                    baseT_ = std::min(baseT_, time - t0_);
+                    break;
+                }
         const QString error = openWriters();
         if (!error.isEmpty())
         {
@@ -228,6 +305,7 @@ void Recorder::onSamples(const ChannelPtr& channel, const double* t, const doubl
             tt[i - triggerAt] = t[i] - t0_;
         writeSamples(idx, tt.data(), v + triggerAt, n - triggerAt);
         recordedSeconds_ = t[n - 1] - t0_;
+        checkErrors();
         return;
     }
 
@@ -253,6 +331,8 @@ void Recorder::onSamples(const ChannelPtr& channel, const double* t, const doubl
         done = std::all_of(reachedLimit_.begin(), reachedLimit_.end(), [](bool b) { return b; });
     }
     writeSamples(idx, rel.data(), v, count);
+    if (checkErrors())
+        return;
     recordedSeconds_ = std::max(recordedSeconds_.load(), rel[count ? count - 1 : 0]);
 
     qint64 bytes = 0;

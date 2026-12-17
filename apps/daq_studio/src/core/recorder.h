@@ -71,6 +71,8 @@ public:
     State state() const { return state_.load(); }
     double recordedSeconds() const { return recordedSeconds_.load(); }
     qint64 bytesWritten() const { return bytes_.load(); }
+    // Samples that were missing in the data and are marked as empty in the file (all channels together).
+    quint64 missingSamples() const { return missing_.load(); }
 
     void onSamples(const ChannelPtr& channel, const double* t, const double* v, size_t n) override;
 
@@ -86,13 +88,17 @@ private:
     };
     QString openWriters();
     void closeWriters();
+    // Writes samples on the channel's even time grid: empty values (NaN) replace missing samples, so the
+    // channels stay aligned with each other and the time stays correct in formats without a time column.
     void writeSamples(int idx, const double* t, const double* v, size_t n);
+    bool checkErrors();  // stops the recording and returns true when it cannot continue
     void finishLocked();
 
     mutable std::mutex mutex_;
     std::atomic<State> state_{State::Idle};
     std::atomic<double> recordedSeconds_{0.0};
     std::atomic<qint64> bytes_{0};
+    std::atomic<quint64> missing_{0};
 
     RecordSettings settings_;
     std::vector<ChannelPtr> channels_;
@@ -101,6 +107,14 @@ private:
     std::vector<Pre> pre_;
     std::vector<double> lastT_;
     std::vector<bool> reachedLimit_;
+    struct Grid
+    {
+        bool started = false;
+        double lastT = 0.0;
+    };
+    std::vector<Grid> grid_;
+    double baseT_ = 0.0;  // relative time of the first sample in the file
+    bool gapTooLong_ = false;
     QString basePath_;
     QStringList files_;
 

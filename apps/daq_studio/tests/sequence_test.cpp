@@ -142,7 +142,7 @@ int main(int argc, char** argv)
         const auto u = again.authenticate(QStringLiteral("op"), QStringLiteral("newpass"));
         CHECK(u && u->role == Role::Engineer);
         QFile f(path);
-        f.open(QIODevice::ReadOnly);
+        CHECK(f.open(QIODevice::ReadOnly));
         CHECK(!f.readAll().contains("newpass"));  // no clear text password
         CHECK(roleAllows(Role::Operator, Permission::Record) && !roleAllows(Role::Operator, Permission::ManageDevices));
         CHECK(roleAllows(Role::Engineer, Permission::EditMath) && !roleAllows(Role::Engineer, Permission::ManageUsers));

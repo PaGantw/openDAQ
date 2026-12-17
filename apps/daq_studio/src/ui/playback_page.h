@@ -42,6 +42,8 @@ public:
 
     // Returns an empty string on success, otherwise a readable error.
     QString load(const QString& path);
+    // Writes the samples between two times to a CSV file; empty fields mark missing samples.
+    QString writeSegment(const QString& target, double from, double to) const;
     QString path() const { return path_; }
     QString title() const;
 

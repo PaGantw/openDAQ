@@ -49,6 +49,7 @@ public:
     void setStartAcquisition(std::function<void()> callback) { startAcquisition_ = std::move(callback); }
 
     // For automated test sequences: same as pressing the button. Returns an error text, empty on success.
+    QString folder() const;  // where recordings are saved
     QString startNow();
     void stopNow();
 

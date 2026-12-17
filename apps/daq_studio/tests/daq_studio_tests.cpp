@@ -33,6 +33,7 @@
 #include "ui/main_window.h"
 #include "ui/panels.h"
 #include "ui/property_panel.h"
+#include "ui/recording_panel.h"
 #include "ui/theme.h"
 #include "ui/yt_plot_widget.h"
 
@@ -433,6 +434,7 @@ private Q_SLOTS:
         QCOMPARE(topicOf(window.findChild<QTreeWidget*>()), QStringLiteral("device-tree"));
         QCOMPARE(topicOf(window.findChild<PropertyPanel*>()), QStringLiteral("properties"));
         QCOMPARE(topicOf(window.findChild<YtPanel*>()), QStringLiteral("plot"));
+        QCOMPARE(topicOf(window.findChild<RecordingPanel*>()), QStringLiteral("recording"));
         QCOMPARE(topicOf(window.findChild<NumericPanel*>()), QStringLiteral("numeric"));
         for (auto* button : window.findChild<QToolBar*>()->findChildren<QToolButton*>())
             QVERIFY(LearnLibrary::instance().topic(topicOf(button)).valid());

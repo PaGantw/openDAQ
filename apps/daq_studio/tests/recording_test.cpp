@@ -130,6 +130,42 @@ int main(int argc, char** argv)
         }
     }
 
+    // --- missing samples in one channel: the other channel and the time axis must not shift
+    {
+        Recorder rec;
+        RecordSettings s;
+        s.folder = folder;
+        s.baseName = QStringLiteral("gap");
+        s.tdms = true;
+        CHECK(rec.start(ch, s).isEmpty());
+        for (int block = 0; block < 20; ++block)
+        {
+            std::vector<double> t(100);
+            for (size_t i = 0; i < 100; ++i)
+                t[i] = 5.0 + (block * 100 + static_cast<double>(i)) / 1000.0;
+            if (block != 7)  // ch0 loses 100 samples; both channels record their own time
+                rec.onSamples(ch[0], t.data(), t.data(), 100);
+            rec.onSamples(ch[1], t.data(), t.data(), 100);
+        }
+        CHECK(rec.missingSamples() == 100);
+        rec.stop();
+        for (const char* pattern : {"gap_*.csv", "gap_*.tdms"})
+        {
+            std::vector<LoadedChannel> loaded;
+            CHECK(readRecording(QDir(folder).filePath(QDir(folder).entryList({QString::fromLatin1(pattern)}).value(0)), loaded).isEmpty());
+            CHECK(loaded.size() == 2);
+            if (loaded.size() != 2)
+                continue;
+            CHECK(loaded[0].t.size() == 1900);
+            CHECK(loaded[1].t.size() == 2000);
+            double worst = 0.0;
+            for (const auto& c : loaded)
+                for (size_t i = 0; i < c.t.size(); ++i)
+                    worst = std::max(worst, std::fabs(c.v[i] - 5.0 - c.t[i]));
+            NEAR(worst, 0.0, 1e-6);
+        }
+    }
+
     // --- triggered recording: ramp crosses 1.0 at t = 1 s, pre 0.2 s, post 0.5 s
     {
         Recorder rec;
@@ -141,6 +177,7 @@ int main(int argc, char** argv)
         s.triggerLevel = 1.0;
         s.preSeconds = 0.2;
         s.postSeconds = 0.5;
+        s.tdms = true;
         CHECK(rec.start(ch, s).isEmpty());
         CHECK(rec.state() == Recorder::State::Armed);
         feed(rec, ch, 0.9);
@@ -158,6 +195,16 @@ int main(int argc, char** argv)
             if (l.startsWith(QStringLiteral("-0.2,")) || l.startsWith(QStringLiteral("-0.199")))
                 negative = true;
         CHECK(negative);
+        // the TDMS file has no time column: its start offset must place the trigger at t = 0
+        std::vector<LoadedChannel> loaded;
+        CHECK(readRecording(QDir(folder).filePath(QDir(folder).entryList({QStringLiteral("trig_*.tdms")}).value(0)), loaded).isEmpty());
+        CHECK(loaded.size() == 2);
+        if (loaded.size() == 2)
+        {
+            NEAR(loaded[1].t.front(), -0.2, 0.0011);
+            NEAR(loaded[1].v.front(), 1.0 + loaded[1].t.front(), 1e-6);
+            NEAR(loaded[1].v.back(), 1.0 + loaded[1].t.back(), 1e-6);
+        }
     }
 
     std::printf(failures == 0 ? "RECORDING TEST PASSED (files in %s)\n" : "RECORDING TEST FAILED\n", qPrintable(folder));

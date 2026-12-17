@@ -71,7 +71,7 @@ enum ItemRole
 };
 
 // Changes when the docks change, so that an old saved layout is not applied.
-constexpr int kLayoutVersion = 1;
+constexpr int kLayoutVersion = 2;
 
 QVariantList pairs(std::initializer_list<std::pair<QString, QString>> list)
 {
@@ -192,6 +192,8 @@ MainWindow::~MainWindow()
     registry_->disconnect();
     engine_->stop();
     delete takeCentralWidget();
+    for (auto* dock : {recordDock_, alarmDock_, sequenceDock_})
+        delete dock;
     delete channelDock_;
     delete propertyDock_;
     delete learnDock_;
@@ -450,7 +452,7 @@ void MainWindow::openProject()
 
 void MainWindow::openRecording()
 {
-    const QString path = QFileDialog::getOpenFileName(this, tr("開啟錄製檔"), QString(), tr("錄製檔 (*.csv *.tdms)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("開啟錄製檔"), recordingPanel_->folder(), tr("錄製檔 (*.csv *.tdms)"));
     if (path.isEmpty())
         return;
     const QString error = openRecordingFile(path);
@@ -622,7 +624,7 @@ void MainWindow::createActions()
                                        page->setColumns(columns);
                                });
     viewMenu->addSeparator();
-    for (auto* dock : {deviceDock_, propertyDock_, channelDock_, logDock_, learnDock_})
+    for (auto* dock : {deviceDock_, propertyDock_, channelDock_, recordDock_, alarmDock_, sequenceDock_, logDock_, learnDock_})
         viewMenu->addAction(dock->toggleViewAction());
     viewMenu->addSeparator();
     themeAction_ = viewMenu->addAction(tr("深色主題"));
@@ -856,6 +858,14 @@ void MainWindow::registerHelp()
                            });
             menu.addAction(tr("清除紀錄"), log_, &QPlainTextEdit::clear);
         });
+    learnController_->attach(recordingPanel_,
+                             [this](const QPoint&)
+                             {
+                                 const auto channels = registry_->deviceChannels();
+                                 return LearnRequest{QStringLiteral("recording"),
+                                                     channels.empty() ? LearnValues() : valuesForChannel(channels.front()->id)};
+                             });
+    learnController_->attach(alarmPanel_, QStringLiteral("channel-table"));
     learnController_->attach(statusBar(), QStringLiteral("data-gaps"));
     learnController_->attach(welcome_, QStringLiteral("overview"));
 

@@ -3,6 +3,7 @@
 #include <QCheckBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QMessageBox>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -16,6 +17,8 @@
 
 #include "core/file_reader.h"
 #include "ui/yt_plot_widget.h"
+
+#include <limits>
 
 namespace daq_studio
 {
@@ -104,6 +107,12 @@ QString PlaybackPage::load(const QString& path)
         c->enabled = true;
         c->buffer->setCapacity(std::max<size_t>(loaded[i].t.size() + 1, 16));
         c->buffer->append(loaded[i].t.data(), loaded[i].v.data(), loaded[i].t.size());
+        // missing samples are shown as a break, as in the live plot
+        const auto& times = loaded[i].t;
+        if (c->sampleRate > 0.0)
+            for (size_t k = 1; k < times.size(); ++k)
+                if ((times[k] - times[k - 1]) * c->sampleRate > 1.5)
+                    c->buffer->addGap(times[k - 1], times[k]);
         if (!loaded[i].t.empty())
             tEnd = std::max(tEnd, loaded[i].t.back());
         samples = std::max(samples, loaded[i].t.size());
@@ -209,26 +218,54 @@ void PlaybackPage::exportSegment()
         this, tr("匯出區段"), QFileInfo(path_).absolutePath() + QStringLiteral("/segment.csv"), tr("CSV (*.csv)"));
     if (target.isEmpty())
         return;
+    const QString error = writeSegment(target, from, to);
+    if (!error.isEmpty())
+        QMessageBox::warning(this, tr("無法匯出"), error);
+}
+
+QString PlaybackPage::writeSegment(const QString& target, double from, double to) const
+{
     QFile out(target);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Text))
-        return;
+        return tr("無法建立檔案：%1").arg(target);
     QStringList header{QStringLiteral("time [s]")};
     std::vector<std::vector<double>> times(channels_.size()), values(channels_.size());
-    size_t rows = SIZE_MAX;
     for (size_t i = 0; i < channels_.size(); ++i)
     {
-        header << (channels_[i]->unit.isEmpty() ? channels_[i]->name : QStringLiteral("%1 [%2]").arg(channels_[i]->name, channels_[i]->unit));
+        QString name = channels_[i]->unit.isEmpty() ? channels_[i]->name : QStringLiteral("%1 [%2]").arg(channels_[i]->name, channels_[i]->unit);
+        if (name.contains(QLatin1Char(',')) || name.contains(QLatin1Char('"')))
+            name = QLatin1Char('"') + name.replace(QLatin1Char('"'), QStringLiteral("\"\"")) + QLatin1Char('"');
+        header << name;
         channels_[i]->buffer->copyRange(from, to, times[i], values[i]);
-        rows = std::min(rows, times[i].size());
     }
     out.write(header.join(QLatin1Char(',')).toUtf8() + "\n");
-    for (size_t r = 0; r < rows; ++r)
+    // Rows are matched by time, not by position: a channel may have missing samples or another sample rate.
+    double tolerance = 1e-9;
+    double fastest = 0.0;
+    for (const auto& c : channels_)
+        fastest = std::max(fastest, c->sampleRate);
+    if (fastest > 0.0)
+        tolerance = 0.5 / fastest;
+    std::vector<size_t> next(channels_.size(), 0);
+    while (true)
     {
-        QString line = QString::number(times[0][r], 'g', 10);
+        double t = std::numeric_limits<double>::infinity();
         for (size_t i = 0; i < channels_.size(); ++i)
-            line += QLatin1Char(',') + QString::number(values[i][r], 'g', 9);
+            if (next[i] < times[i].size())
+                t = std::min(t, times[i][next[i]]);
+        if (!std::isfinite(t))
+            break;
+        QString line = QString::number(t, 'g', 12);
+        for (size_t i = 0; i < channels_.size(); ++i)
+        {
+            line += QLatin1Char(',');
+            if (next[i] < times[i].size() && times[i][next[i]] - t < tolerance)
+                line += QString::number(values[i][next[i]++], 'g', 9);
+        }
         out.write(line.toUtf8() + "\n");
     }
+    out.close();
+    return out.error() == QFileDevice::NoError ? QString() : tr("寫入檔案失敗：%1").arg(out.errorString());
 }
 
 }  // namespace daq_studio
