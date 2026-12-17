@@ -75,6 +75,7 @@ private:
     QLineEdit* baseName_ = nullptr;
     QCheckBox* csv_ = nullptr;
     QCheckBox* tdms_ = nullptr;
+    QCheckBox* hdf5_ = nullptr;
     QDoubleSpinBox* duration_ = nullptr;
     QCheckBox* triggered_ = nullptr;
     QComboBox* triggerChannel_ = nullptr;

@@ -1,4 +1,5 @@
 #include "core/recorder.h"
+#include "core/hdf5_io.h"
 
 #include <limits>
 
@@ -37,7 +38,7 @@ QString Recorder::start(const std::vector<ChannelPtr>& channels, const RecordSet
         return QStringLiteral("已在錄製中");
     if (channels.empty())
         return QStringLiteral("沒有可錄製的通道");
-    if (!settings.csv && !settings.tdms)
+    if (!settings.csv && !settings.tdms && !settings.hdf5)
         return QStringLiteral("請至少選擇一種檔案格式");
     if (settings.folder.isEmpty() || !QDir().mkpath(settings.folder))
         return QStringLiteral("無法使用錄製資料夾：%1").arg(settings.folder);
@@ -101,6 +102,16 @@ QString Recorder::openWriters()
         writers_.push_back(std::make_unique<CsvWriter>());
     if (settings_.tdms)
         writers_.push_back(std::make_unique<TdmsWriter>());
+    if (settings_.hdf5)
+    {
+        auto h5 = makeHdf5Writer();
+        if (!h5)
+        {
+            writers_.clear();
+            return QStringLiteral("這個版本不支援 HDF5");
+        }
+        writers_.push_back(std::move(h5));
+    }
     for (auto& w : writers_)
     {
         const QString error = w->open(basePath_, infos, startUnix);

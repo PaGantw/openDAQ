@@ -9,6 +9,7 @@
 #include <cstdio>
 
 #include "core/file_reader.h"
+#include "core/hdf5_io.h"
 #include "core/recorder.h"
 
 #ifndef M_PI
@@ -88,6 +89,7 @@ int main(int argc, char** argv)
         s.baseName = QStringLiteral("manual");
         s.csv = true;
         s.tdms = true;
+        s.hdf5 = hdf5Supported();
         s.maxSeconds = 2.0;
         CHECK(rec.start(ch, s).isEmpty());
         CHECK(rec.state() == Recorder::State::Recording);
@@ -108,7 +110,10 @@ int main(int argc, char** argv)
         CHECK(!QDir(folder).entryList({QStringLiteral("manual_*.tdms")}).isEmpty());
 
         // read both files back
-        for (const char* pattern : {"manual_*.csv", "manual_*.tdms"})
+        std::vector<const char*> patterns = {"manual_*.csv", "manual_*.tdms"};
+        if (hdf5Supported())
+            patterns.push_back("manual_*.h5");
+        for (const char* pattern : patterns)
         {
             const auto names = QDir(folder).entryList({QString::fromLatin1(pattern)});
             CHECK(!names.isEmpty());

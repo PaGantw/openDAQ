@@ -1,4 +1,5 @@
 #include "core/file_reader.h"
+#include "core/hdf5_io.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -61,7 +62,9 @@ QString readRecording(const QString& path, std::vector<LoadedChannel>& channels)
         return readCsvRecording(path, channels);
     if (suffix == QLatin1String("tdms"))
         return readTdmsRecording(path, channels);
-    return QStringLiteral("不支援的檔案格式：%1（支援 .csv、.tdms）").arg(suffix);
+    if (suffix == QLatin1String("h5") || suffix == QLatin1String("hdf5"))
+        return readHdf5Recording(path, channels);
+    return QStringLiteral("不支援的檔案格式：%1（支援 .csv、.tdms、.h5）").arg(suffix);
 }
 
 QString readCsvRecording(const QString& path, std::vector<LoadedChannel>& channels)

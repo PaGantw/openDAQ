@@ -19,6 +19,8 @@
 #include <QObject>
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -75,6 +77,23 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<bool> stopRequested_{false};
     std::thread thread_;
+
+    // The reader thread only reads from the device and queues the blocks; a second thread stores them and calls the
+    // sinks. A slow sink (disk write, UI holding a buffer lock) then cannot stall reading, which would make the
+    // device drop data.
+    struct Block
+    {
+        ChannelPtr channel;
+        std::vector<double> t, v;
+    };
+    void dispatchLoop();
+    void enqueue(const ChannelPtr& channel, const double* t, const double* v, size_t n);
+    std::thread dispatchThread_;
+    std::mutex queueMutex_;
+    std::condition_variable queueCv_;
+    std::deque<Block> queue_;
+    size_t queuedSamples_ = 0;
+    bool dispatchDone_ = false;
 
     mutable std::mutex sinkMutex_;
     std::vector<SampleSink*> sinks_;
