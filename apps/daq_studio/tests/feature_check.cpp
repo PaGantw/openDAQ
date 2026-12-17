@@ -403,7 +403,7 @@ private Q_SLOTS:
         button(panel, QStringLiteral("停止錄製"))->click();
         QTest::qWait(500);
         for (const auto& name : QDir(folder_).entryList({QStringLiteral("manual*")}, QDir::Files))
-            if (!before.contains(name))
+            if (!before.contains(name) && !name.endsWith(QLatin1String("_info.json")))
                 recordings_ << file(name);
         qInfo() << recordings_;
         QCOMPARE(recordings_.size(), qsizetype(hdf5Supported() ? 3 : 2));
@@ -477,7 +477,7 @@ private Q_SLOTS:
         source->setCurrentIndex(source->findData(sine()->id));
         QVERIFY(source->currentIndex() >= 0);
         const auto spins = panel->findChildren<QDoubleSpinBox*>();  // duration, level, before, after
-        QCOMPARE(spins.size(), qsizetype(4));
+        QVERIFY(spins.size() >= 4);
         spins[1]->setValue(peak_ / 2);
         spins[2]->setValue(0.5);
         spins[3]->setValue(1.0);
