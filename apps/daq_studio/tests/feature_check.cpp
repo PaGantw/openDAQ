@@ -18,6 +18,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -246,6 +247,58 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(oneSecondOf(sine()), 10000);
     }
 
+    // Right-click a channel, "two-point calibration": with scaling and tare already set, the values must be right afterwards
+    void calibration()
+    {
+        const auto c = sine();
+        auto* widget = window_->findChild<ChannelTableWidget*>();
+        c->scaleA = 2.0;
+        c->scaleB = 5.0;
+        c->tare = 3.0;  // the sine now goes from 2 - 2 * peak to 2 + 2 * peak; afterwards it must be 100 +- 10
+        QTest::qWait(1500);
+        const double before[2] = {2 - 2 * peak_, 2 + 2 * peak_}, after[2] = {90, 110};
+        bool refused = false;
+        double taken = 0;
+        onDialog(
+            [&](QDialog* d)
+            {
+                const auto spins = d->findChildren<QDoubleSpinBox*>();
+                pressOk(d);  // twice the same value: not possible
+                refused = d->isVisible();
+                for (auto* b : d->findChildren<QPushButton*>())
+                    if (b->text() == QStringLiteral("取目前值"))
+                        b->click();
+                qInfo() << "taken from the signal:" << spins[0]->value() << spins[1]->value();
+                taken = spins[0]->value();
+                for (int i = 0; i < 2; ++i)
+                {
+                    spins[i]->setValue(before[i]);
+                    spins[i + 2]->setValue(after[i]);
+                }
+                d->grab().save(file(QStringLiteral("calibration.png")));
+                pressOk(d);
+            });
+        QMenu menu;
+        widget->fillMenu(menu, widget->mapFromGlobal(table()->viewport()->mapToGlobal(table()->visualItemRect(table()->item(row(c), ColName)).center())));
+        QAction* found = nullptr;
+        for (auto* a : menu.actions())
+            if (a->text().contains(QStringLiteral("兩點校正")))
+                found = a;
+        QVERIFY(found);
+        found->trigger();
+        QVERIFY(refused);
+        QVERIFY(std::fabs(taken - 2) < 0.1 * peak_);  // mean of the last half second
+        QCOMPARE(c->tare.load(), 0.0);
+        QTest::qWait(2500);
+        const auto st = last(c, 1.0);
+        qInfo() << "calibrated:" << st.min << st.max;
+        QVERIFY(std::fabs(st.min - 90) < 0.5 && std::fabs(st.max - 110) < 0.5);
+        c->scaleA = 1.0;
+        c->scaleB = 0.0;
+        window_->registry().notifySettingsChanged();
+        QTest::qWait(1500);
+    }
+
     void mathChannels()
     {
         const auto add = [&](const QString& name, double cutoff)
@@ -370,6 +423,21 @@ private Q_SLOTS:
         qInfo() << "alarm events in 30 s:" << events->rowCount() << "longest pause of the window:" << worst << "ms";
         qInfo().noquote() << "data delay varied by" << most - least << "s" << late;
         picture(QStringLiteral("alarms"));
+
+        // Delay: the sine is never outside this long, so there is no new alarm
+        const auto boxes = panel->findChildren<QDoubleSpinBox*>();
+        boxes[1]->setValue(5.0);
+        QTest::qWait(1500);
+        button(panel, QStringLiteral("清除"))->click();
+        QTest::qWait(2000);
+        QCOMPARE(events->rowCount(), 0);
+        // The largest hysteresis: alarms still come and go
+        boxes[1]->setValue(0.0);
+        boxes[0]->setValue(50.0);
+        QTest::qWait(2000);
+        qInfo() << "events in 2 s with 50 % hysteresis:" << events->rowCount();
+        QVERIFY(events->rowCount() > 8);
+        boxes[0]->setValue(0.0);
         QVERIFY(shown);
         QStringList states;
         for (int i = 0; i < events->rowCount(); ++i)
@@ -734,6 +802,10 @@ private Q_SLOTS:
             QVERIFY(window_->findChild<SequencePanel*>()->isEnabled());
         }
         picture(QStringLiteral("operator"));
+        auto* widget = window_->findChild<ChannelTableWidget*>();
+        QMenu menu;
+        widget->fillMenu(menu, widget->mapFromGlobal(table()->viewport()->mapToGlobal(table()->visualItemRect(table()->item(0, ColName)).center())));
+        QVERIFY2(menu.isEmpty(), "the operator can change channels in the menu");
         login(names[0], QStringLiteral("wrong"));
         QVERIFY(stayedOpen);
         QVERIFY(!window_->allowed(Permission::ManageUsers));  // still the operator
@@ -746,6 +818,23 @@ private Q_SLOTS:
                 QCOMPARE(users_->removeUser(u.name), QString());
         QCOMPARE(users_->users().size(), size_t(1));
         QVERIFY(!users_->removeUser(users_->users().front().name).isEmpty());  // the last administrator stays
+
+        // Switch the login off: asks first, then everything is allowed again
+        window_->setCurrentUser(users_->users().front());
+        for (const auto answer : {QMessageBox::No, QMessageBox::Yes})
+        {
+            onDialog(
+                [=](QDialog* manager)
+                {
+                    onDialog([=](QDialog* d) { qobject_cast<QMessageBox*>(d)->button(answer)->click(); }, manager);
+                    button(manager, QStringLiteral("停用登入"))->click();
+                    if (manager->isVisible())
+                        manager->accept();
+                });
+            action(QStringLiteral("使用者管理"))->trigger();
+            QCOMPARE(users_->users().size(), answer == QMessageBox::Yes ? size_t(0) : size_t(1));
+        }
+        QVERIFY(action(QStringLiteral("新增裝置"))->isEnabled());
         users_ = std::make_unique<UserStore>(QDir(temp_.path()).filePath(QStringLiteral("no_users.json")));
         window_->setUserStore(users_.get());
         window_->setCurrentUser(std::nullopt);

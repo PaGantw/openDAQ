@@ -156,8 +156,12 @@ QString UserStore::removeUser(const QString& name)
 
 QString UserStore::clearAll()
 {
+    const auto before = users_;
     users_.clear();
-    return save();
+    const QString error = save();
+    if (!error.isEmpty())
+        users_ = before;  // still in the file, so the login stays on
+    return error;
 }
 
 QString UserStore::setPassword(const QString& name, const QString& password)

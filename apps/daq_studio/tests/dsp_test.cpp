@@ -175,6 +175,21 @@ int main(int argc, char** argv)
         monitor.reset();
         monitor.onSamples(ch, t2, v2, 4);
         CHECK(monitor.events().size() == 1 && monitor.events()[0].seconds == 1.0);  // starts at the first sample outside
+
+        // large hysteresis: only the exceeded limit counts, and a jump from above to below is a new alarm
+        monitor.clearEvents();
+        monitor.reset();
+        monitor.setDelaySeconds(0.0);
+        monitor.setHysteresisPercent(50.0);
+        const double v3[4] = {1.5, 0.3, -0.5, 0.0};
+        monitor.onSamples(ch, t2, v3, 4);
+        CHECK(monitor.events().size() == 2 && monitor.activeChannels().isEmpty());
+        monitor.clearEvents();
+        monitor.reset();
+        const double v4[4] = {1.5, -1.5, -1.4, 0.5};
+        monitor.onSamples(ch, t2, v4, 4);
+        const auto jump = monitor.events();
+        CHECK(jump.size() == 4 && jump[1].cleared && !jump[2].high && !jump[2].cleared && jump[3].cleared);
     }
 
     std::printf(failures == 0 ? "DSP TEST PASSED\n" : "DSP TEST FAILED\n");

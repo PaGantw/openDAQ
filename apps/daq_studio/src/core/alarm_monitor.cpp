@@ -94,6 +94,13 @@ void AlarmMonitor::onSamples(const ChannelPtr& channel, const double* t, const d
         {
             const bool above = v[i] > high;
             const bool below = v[i] < low;
+            // Cleared when well inside the limit that was exceeded (hysteresis). Only this limit counts: with a large
+            // hysteresis the value would otherwise have to hit the middle, and the opposite alarm would be missed.
+            if (state.active && (state.high ? v[i] <= high - margin : v[i] >= low + margin))
+            {
+                state.active = false;
+                raised.push_back(makeEvent(t[i], state.worst, state.high, true));
+            }
             if (above || below)
             {
                 if (state.active)
@@ -101,7 +108,7 @@ void AlarmMonitor::onSamples(const ChannelPtr& channel, const double* t, const d
                     state.worst = state.high ? std::max(state.worst, v[i]) : std::min(state.worst, v[i]);
                     continue;
                 }
-                if (!state.pending)
+                if (!state.pending || state.high != above)
                 {
                     state.pending = true;
                     state.pendingSince = t[i];
@@ -120,16 +127,7 @@ void AlarmMonitor::onSamples(const ChannelPtr& channel, const double* t, const d
                     raised.push_back(makeEvent(state.pendingSince, state.worst, state.high, false));
                 }
             }
-            else if (state.active)
-            {
-                // Cleared only when well inside the limits (hysteresis)
-                if (v[i] <= high - margin && v[i] >= low + margin)
-                {
-                    state.active = false;
-                    raised.push_back(makeEvent(t[i], state.worst, state.high, true));
-                }
-            }
-            else
+            else if (!state.active)
             {
                 state.pending = false;  // back inside before the delay passed: no alarm
             }

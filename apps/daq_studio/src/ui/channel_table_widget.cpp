@@ -236,7 +236,7 @@ ChannelTableWidget::Hit ChannelTableWidget::hit(const QPoint& pos) const
 void ChannelTableWidget::fillMenu(QMenu& menu, const QPoint& pos)
 {
     const auto channel = hit(pos).channel;
-    if (!channel)
+    if (!channel || !isEnabled())  // without the right to change channels the table is disabled, but has a menu with the help
         return;
     menu.addAction(tr("歸零"), this, [channel] { tare(*channel); });
     menu.addAction(tr("清除歸零"), this, [channel] { channel->tare = 0.0; })->setEnabled(channel->tare != 0.0);
