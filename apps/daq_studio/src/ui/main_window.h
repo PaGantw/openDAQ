@@ -97,6 +97,7 @@ private Q_SLOTS:
     void refreshTree();
     void showSelectedProperties();
     void showAbout();
+    void openManual(const QString& extension);
     void toggleAcquisition();
     void restartIfRunning();
     void tick();

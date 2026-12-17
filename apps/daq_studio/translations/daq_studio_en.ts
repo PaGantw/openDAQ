@@ -1667,6 +1667,41 @@ How to build it is described in README.md.</translation>
         <translation>Help topics</translation>
     </message>
     <message>
+        <location filename="../src/ui/main_window.cpp" line="1162" />
+        <source>使用手冊（含影片）</source>
+        <translation>User manual (with videos)</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main_window.cpp" line="1162" />
+        <source>使用手冊（PDF，可列印）</source>
+        <translation>User manual (PDF, for printing)</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main_window.cpp" line="1162" />
+        <source>zh-TW</source>
+        <comment>language of the manual: zh-TW or en</comment>
+        <translation>en</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main_window.cpp" line="1162" />
+        <source>使用手冊</source>
+        <translation>User manual</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main_window.cpp" line="1162" />
+        <source>沒有程式可以開啟這個檔案：
+%1</source>
+        <translation>There is no program that can open this file:
+%1</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main_window.cpp" line="1162" />
+        <source>找不到使用手冊，應該在這個資料夾：
+%1</source>
+        <translation>The user manual was not found. It should be in this folder:
+%1</translation>
+    </message>
+    <message>
         <location filename="../src/ui/main_window.cpp" line="657" />
         <source>關於 DAQ Studio(&amp;A)</source>
         <translation>&amp;About DAQ Studio</translation>

@@ -7,6 +7,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QDesktopServices>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -56,6 +57,17 @@
 #include "ui/yt_plot_widget.h"
 
 using namespace daq_studio;
+
+// Takes the place of the browser: remembers the files that the program wants to open
+class OpenedFiles : public QObject
+{
+    Q_OBJECT
+public Q_SLOTS:
+    void open(const QUrl& url) { files << QFileInfo(url.toLocalFile()).fileName(); }
+
+public:
+    QStringList files;
+};
 
 class FeatureCheck : public QObject
 {
@@ -839,6 +851,53 @@ private Q_SLOTS:
         window_->setUserStore(users_.get());
         window_->setCurrentUser(std::nullopt);
         QVERIFY(action(QStringLiteral("新增裝置"))->isEnabled());
+    }
+
+    // Help menu: the manual in the language of the window, else the other one, else a message
+    void manuals()
+    {
+        OpenedFiles opened;
+        QDesktopServices::setUrlHandler(QStringLiteral("file"), &opened, "open");
+        const QDir program(QCoreApplication::applicationDirPath());
+        const QDir folder(program.filePath(QStringLiteral("manual")));
+        const auto name = [](const char* rest) { return QStringLiteral("DAQ_Studio_Manual_") + QLatin1String(rest); };
+        QStringList created;
+        const bool own = !folder.exists();
+        if (own)
+        {
+            bool told = false;
+            onDialog(
+                [&](QDialog* d)
+                {
+                    told = true;
+                    d->accept();
+                });
+            action(QStringLiteral("使用手冊（PDF"))->trigger();
+            QVERIFY(told);
+            program.mkpath(QStringLiteral("manual"));
+        }
+        for (const char* rest : {"zh-TW.html", "zh-TW.pdf", "en.html"})
+            if (!folder.exists(name(rest)))
+            {
+                QFile f(folder.filePath(name(rest)));
+                QVERIFY(f.open(QIODevice::WriteOnly));
+                created << name(rest);
+            }
+        action(QStringLiteral("使用手冊（含影片"))->trigger();
+        action(QStringLiteral("使用手冊（PDF"))->trigger();
+        QTranslator translator;
+        QVERIFY(translator.load(QStringLiteral("daq_studio_en"), program.filePath(QStringLiteral("translations"))));
+        QCoreApplication::installTranslator(&translator);
+        action(QStringLiteral("使用手冊（含影片"))->trigger();
+        action(QStringLiteral("使用手冊（PDF"))->trigger();
+        QCoreApplication::removeTranslator(&translator);
+        QDesktopServices::unsetUrlHandler(QStringLiteral("file"));
+        const bool englishPdf = folder.exists(name("en.pdf"));
+        for (const auto& f : created)
+            QFile::remove(folder.filePath(f));
+        if (own)
+            program.rmdir(QStringLiteral("manual"));
+        QCOMPARE(opened.files, (QStringList{name("zh-TW.html"), name("zh-TW.pdf"), name("en.html"), name(englishPdf ? "en.pdf" : "zh-TW.pdf")}));
     }
 
     void help()

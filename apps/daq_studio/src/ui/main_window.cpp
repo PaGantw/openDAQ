@@ -5,6 +5,10 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QUrl>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDockWidget>
@@ -679,6 +683,9 @@ void MainWindow::createActions()
         topicsMenu->addAction(topic.title, this, [this, id] { explain(id); });
     }
     helpMenu->addSeparator();
+    helpMenu->addAction(tr("使用手冊（含影片）"), this, [this] { openManual(QStringLiteral("html")); });
+    helpMenu->addAction(tr("使用手冊（PDF，可列印）"), this, [this] { openManual(QStringLiteral("pdf")); });
+    helpMenu->addSeparator();
     helpMenu->addAction(tr("關於 DAQ Studio(&A)"), this, &MainWindow::showAbout);
 
     auto* toolbar = addToolBar(tr("主工具列"));
@@ -1157,6 +1164,25 @@ void MainWindow::showSelectedProperties()
         info.push_back({pair.value(0), pair.value(1)});
     }
     properties_->showComponent(item->data(0, GlobalIdRole).toString(), info);
+}
+
+// The manuals are in the folder "manual" next to the program, one per language. The language of the window comes first.
+void MainWindow::openManual(const QString& extension)
+{
+    QStringList languages{QStringLiteral("zh-TW"), QStringLiteral("en")};
+    if (tr("zh-TW", "language of the manual: zh-TW or en") == QLatin1String("en"))
+        std::swap(languages[0], languages[1]);
+    const QDir folder(QCoreApplication::applicationDirPath() + QStringLiteral("/manual"));
+    for (const auto& language : languages)
+    {
+        const QString path = folder.filePath(QStringLiteral("DAQ_Studio_Manual_%1.%2").arg(language, extension));
+        if (!QFile::exists(path))
+            continue;
+        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+            QMessageBox::warning(this, tr("使用手冊"), tr("沒有程式可以開啟這個檔案：\n%1").arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    QMessageBox::information(this, tr("使用手冊"), tr("找不到使用手冊，應該在這個資料夾：\n%1").arg(QDir::toNativeSeparators(folder.path())));
 }
 
 void MainWindow::showAbout()

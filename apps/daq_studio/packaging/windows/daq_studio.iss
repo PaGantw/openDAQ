@@ -131,6 +131,8 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 Name: "{group}\DAQ Studio"; Filename: "{app}\daq_studio.exe"
+Name: "{group}\DAQ Studio 使用手冊"; Filename: "{app}\manual\DAQ_Studio_Manual_zh-TW.html"; Check: FileExists(ExpandConstant('{app}\manual\DAQ_Studio_Manual_zh-TW.html'))
+Name: "{group}\DAQ Studio User Manual"; Filename: "{app}\manual\DAQ_Studio_Manual_en.html"; Check: FileExists(ExpandConstant('{app}\manual\DAQ_Studio_Manual_en.html'))
 Name: "{autodesktop}\DAQ Studio"; Filename: "{app}\daq_studio.exe"; Tasks: desktopicon
 
 [Run]

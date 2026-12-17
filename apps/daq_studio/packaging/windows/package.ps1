@@ -91,6 +91,14 @@ $docs = Join-Path $stage "docs"
 New-Item -ItemType Directory -Path $docs | Out-Null
 Get-ChildItem (Join-Path $appDir "docs") -Filter *.md | ForEach-Object { Copy-Item $_.FullName $docs }
 
+# the manuals that the Help menu and the Start menu open
+$manual = Join-Path $stage "manual"
+New-Item -ItemType Directory -Path $manual | Out-Null
+Get-ChildItem (Join-Path $appDir "docs\manual\dist") -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName $manual }
+foreach ($file in @("zh-TW.html", "zh-TW.pdf", "en.html", "en.pdf")) {
+    if (-not (Test-Path (Join-Path $manual "DAQ_Studio_Manual_$file"))) { Write-Warning "DAQ_Studio_Manual_$file is missing: the package has no such manual." }
+}
+
 # a quick check that the packed program starts and finds its modules
 $selfTest = & (Join-Path $stage "daq_studio.exe") --self-test 2>&1 | Out-String
 Write-Host $selfTest

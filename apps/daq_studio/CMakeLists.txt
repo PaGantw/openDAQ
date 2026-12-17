@@ -276,6 +276,15 @@ else()
     message(STATUS "DAQ Studio: Qt LinguistTools not found, the English translation will not be built")
 endif()
 
+# The manuals (Help menu) are opened from the folder "manual" next to the program
+file(GLOB_RECURSE DAQ_STUDIO_MANUALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/manual/dist/DAQ_Studio_Manual_*)
+if(DAQ_STUDIO_MANUALS)
+    add_custom_command(TARGET daq_studio POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:daq_studio>/manual
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${DAQ_STUDIO_MANUALS} $<TARGET_FILE_DIR:daq_studio>/manual
+        COMMENT "Copying the manuals")
+endif()
+
 # The examples shown in the help panel are real programs; the panel starts them from the program folder.
 set(DAQ_STUDIO_EXAMPLE_TARGETS)
 foreach(file IN LISTS DAQ_STUDIO_EXAMPLES)
