@@ -321,6 +321,10 @@ enable_testing()
 add_executable(daq_studio_recording_test tests/recording_test.cpp)
 target_link_libraries(daq_studio_recording_test PRIVATE daq_studio_core)
 add_test(NAME daq_studio_recording_test COMMAND daq_studio_recording_test)
+# Takes the screenshots for the user manual (not built by default): cmake --build ... --target daq_studio_manual_shots
+add_executable(daq_studio_manual_shots EXCLUDE_FROM_ALL tools/manual_shots.cpp ${DAQ_STUDIO_LEARN_QRC})
+target_link_libraries(daq_studio_manual_shots PRIVATE daq_studio_ui Qt6::Test)
+
 add_executable(daq_studio_panels_shot tests/panels_shot.cpp)
 target_link_libraries(daq_studio_panels_shot PRIVATE daq_studio_ui)
 add_executable(daq_studio_playback_test tests/playback_test.cpp)
