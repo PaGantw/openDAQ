@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include <QImage>
 #include <QJsonObject>
 #include <QWidget>
 
@@ -41,6 +42,7 @@ public:
     void refresh();
     void setColumns(int columns);
     int columns() const { return columns_; }
+    QImage picture() const;  // all panels, also those that are scrolled out of view
 
     QJsonObject save() const;
     void load(const QJsonObject& json);

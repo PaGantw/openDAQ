@@ -107,9 +107,17 @@ public:
     }
     void image(const QImage& img)
     {
-        const double h = width() * img.height() / std::max(1, img.width());
+        // as wide as the page, but never higher than one page
+        const double maxHeight = h_ - 2 * margin_;
+        double w = width();
+        double h = w * img.height() / std::max(1, img.width());
+        if (h > maxHeight)
+        {
+            w *= maxHeight / h;
+            h = maxHeight;
+        }
         ensure(h);
-        p_.drawImage(QRectF(left(), y_, width(), h), img);
+        p_.drawImage(QRectF(left() + (width() - w) / 2, y_, w, h), img);
         y_ += h + 10;
     }
 

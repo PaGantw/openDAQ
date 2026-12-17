@@ -1,19 +1,67 @@
 #include "ui/alarm_panel.h"
 
+#include <QAbstractTableModel>
 #include <QFile>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
-#include <QTableWidget>
+#include <QScrollBar>
+#include <QTableView>
 #include <QTextStream>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "core/alarm_monitor.h"
 
 namespace daq_studio
 {
+
+// Newest event first. A model instead of table items: thousands of events must not slow down the window.
+class AlarmPanel::Model : public QAbstractTableModel
+{
+public:
+    using QAbstractTableModel::QAbstractTableModel;
+
+    void setEvents(std::vector<AlarmEvent> events)
+    {
+        beginResetModel();
+        events_ = std::move(events);
+        endResetModel();
+    }
+    int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : static_cast<int>(events_.size()); }
+    int columnCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : 6; }
+    QVariant headerData(int section, Qt::Orientation orientation, int role) const override
+    {
+        if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
+            return {};
+        return QStringList{AlarmPanel::tr("時間"), AlarmPanel::tr("擷取時間 [s]"), AlarmPanel::tr("通道"), AlarmPanel::tr("狀態"), AlarmPanel::tr("數值"), AlarmPanel::tr("限值")}
+            .value(section);
+    }
+    QVariant data(const QModelIndex& index, int role) const override
+    {
+        if (!index.isValid() || index.row() >= rowCount())
+            return {};
+        const auto& e = events_[events_.size() - 1 - static_cast<size_t>(index.row())];
+        if (role == Qt::ForegroundRole && index.column() == 3 && !e.cleared)
+            return QColor(214, 39, 40);
+        if (role != Qt::DisplayRole)
+            return {};
+        switch (index.column())
+        {
+            case 0: return e.time.toString(QStringLiteral("HH:mm:ss.zzz"));
+            case 1: return QString::number(e.seconds, 'f', 3);
+            case 2: return e.channel;
+            case 3: return e.cleared ? AlarmPanel::tr("已恢復正常") : (e.high ? AlarmPanel::tr("超過上限") : AlarmPanel::tr("低於下限"));
+            case 4: return QStringLiteral("%1 %2").arg(e.value, 0, 'g', 6).arg(e.unit);
+            default: return QStringLiteral("%1 %2").arg(e.limit, 0, 'g', 6).arg(e.unit);
+        }
+    }
+
+private:
+    std::vector<AlarmEvent> events_;
+};
 
 AlarmPanel::AlarmPanel(AlarmMonitor& monitor, QWidget* parent)
     : QWidget(parent)
@@ -29,14 +77,20 @@ AlarmPanel::AlarmPanel(AlarmMonitor& monitor, QWidget* parent)
     bar->addWidget(clear);
     layout->addLayout(bar);
 
-    table_ = new QTableWidget(0, 6, this);
-    table_->setHorizontalHeaderLabels({tr("時間"), tr("擷取時間 [s]"), tr("通道"), tr("狀態"), tr("數值"), tr("限值")});
+    model_ = new Model(this);
+    table_ = new QTableView(this);
+    table_->setModel(model_);
     table_->verticalHeader()->setVisible(false);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     layout->addWidget(table_, 1);
 
-    connect(&monitor_, &AlarmMonitor::alarmChanged, this, &AlarmPanel::rebuild);
+    // Fast signals can raise many alarms per second: update the table at most 4 times per second
+    timer_ = new QTimer(this);
+    timer_->setInterval(250);
+    connect(timer_, &QTimer::timeout, this, &AlarmPanel::updateSummary);
+    timer_->start();
+    connect(&monitor_, &AlarmMonitor::alarmChanged, this, [this] { changed_ = true; });
     connect(clear, &QPushButton::clicked, this,
             [this]
             {
@@ -63,26 +117,19 @@ AlarmPanel::AlarmPanel(AlarmMonitor& monitor, QWidget* parent)
 
 void AlarmPanel::rebuild()
 {
-    const auto events = monitor_.events();
-    table_->setRowCount(static_cast<int>(events.size()));
-    // newest first
-    for (int row = 0; row < static_cast<int>(events.size()); ++row)
+    changed_ = false;
+    const int position = table_->verticalScrollBar()->value();
+    model_->setEvents(monitor_.events());
+    table_->verticalScrollBar()->setValue(position);
+    updateSummary();
+}
+
+void AlarmPanel::updateSummary()
+{
+    if (changed_)
     {
-        const auto& e = events[events.size() - 1 - static_cast<size_t>(row)];
-        const QString state = e.cleared ? tr("已恢復正常") : (e.high ? tr("超過上限") : tr("低於下限"));
-        const QStringList cells{e.time.toString(QStringLiteral("HH:mm:ss.zzz")),
-                                QString::number(e.seconds, 'f', 3),
-                                e.channel,
-                                state,
-                                QStringLiteral("%1 %2").arg(e.value, 0, 'g', 6).arg(e.unit),
-                                QStringLiteral("%1 %2").arg(e.limit, 0, 'g', 6).arg(e.unit)};
-        for (int c = 0; c < cells.size(); ++c)
-        {
-            auto* item = new QTableWidgetItem(cells[c]);
-            if (!e.cleared && c == 3)
-                item->setForeground(QColor(214, 39, 40));
-            table_->setItem(row, c, item);
-        }
+        rebuild();
+        return;
     }
     const int active = monitor_.activeCount();
     summary_->setText(active > 0 ? tr("目前超限：%1").arg(monitor_.activeChannels().join(QStringLiteral("、"))) : tr("目前沒有超限的通道（在通道表勾選「檢查上下限」並設定上下限）"));
