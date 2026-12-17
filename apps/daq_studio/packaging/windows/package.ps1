@@ -61,6 +61,30 @@ if (Test-Path $translations) { Copy-Item $translations (Join-Path $stage "transl
 & $deploy --release --no-translations --no-system-d3d-compiler --no-opengl-sw (Join-Path $stage "daq_studio.exe")
 if ($LASTEXITCODE -ne 0) { throw "windeployqt failed" }
 
+# The Microsoft Visual C++ runtime goes next to the program (app-local deployment), so that a customer PC that never
+# had Visual Studio installed can start it. Taken from the Visual Studio redistributable folder, else from System32.
+$runtimeNames = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "concrt140.dll")
+$runtimeFolders = @()
+if ($env:VCToolsRedistDir) { $runtimeFolders += Get-ChildItem (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName } }
+foreach ($root in @("${env:ProgramFiles}\Microsoft Visual Studio", "${env:ProgramFiles(x86)}\Microsoft Visual Studio")) {
+    if (Test-Path $root) {
+        $runtimeFolders += Get-ChildItem $root -Recurse -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match "\\x64\\" -and $_.FullName -notmatch "Onecore|debug" } | ForEach-Object { $_.FullName }
+    }
+}
+$runtimeFolders += (Join-Path $env:SystemRoot "System32")
+$copied = @()
+foreach ($dll in $runtimeNames) {
+    foreach ($folder in $runtimeFolders) {
+        $source = Join-Path $folder $dll
+        if (Test-Path $source) { Copy-Item $source $stage -Force; $copied += $dll; break }
+    }
+}
+Write-Host "Visual C++ runtime copied: $($copied -join ', ')"
+foreach ($required in @("vcruntime140.dll", "msvcp140.dll")) {
+    if ($copied -notcontains $required) { Write-Warning "$required was not found: the package needs the Visual C++ Redistributable on the customer PC." }
+}
+
 $appDir = Join-Path $PSScriptRoot "..\.."
 Copy-Item (Join-Path $appDir "README.md") $stage -ErrorAction SilentlyContinue
 $docs = Join-Path $stage "docs"
