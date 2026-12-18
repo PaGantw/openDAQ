@@ -116,6 +116,11 @@ public:
     daq::DevicePtr addDevice(const QString& connectionString);
     // daq.lt:// without port: openDAQ would use 7414, but e.g. HBK BMX60 streams on port 80.
     static QString resolveConnectionString(const QString& connectionString);
+    // True for LT streaming connection strings (daq.lt://, daq.ws://): the devices that can drop off the network.
+    static bool isLtConnection(const QString& connectionString);
+    // Quick check (at most a few seconds) whether the host of an LT streaming connection accepts TCP connections.
+    // Other connection strings return true. Used before reconnecting after the connection was lost.
+    static bool isReachable(const QString& connectionString);
     void removeDevice(const QString& globalId);
     void removeAllDevices();
 

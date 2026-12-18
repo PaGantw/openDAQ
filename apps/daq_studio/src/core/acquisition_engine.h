@@ -65,6 +65,10 @@ public:
 
     double measuredRate(const QString& channelId) const;  // samples/s over the last second
 
+    // Milliseconds since the last block of samples arrived from a device (or since start()), -1 when not running.
+    // A device that stays silent for seconds has lost its connection (cable pulled, device restarted).
+    qint64 msSinceLastData() const;
+
 Q_SIGNALS:
     void started();
     void stopped();
@@ -76,6 +80,7 @@ private:
 
     std::atomic<bool> running_{false};
     std::atomic<bool> stopRequested_{false};
+    std::atomic<qint64> lastDataMs_{0};  // steady clock, milliseconds
     std::thread thread_;
 
     // The reader thread only reads from the device and queues the blocks; a second thread stores them and calls the

@@ -236,6 +236,37 @@ private Q_SLOTS:
         engine.stop();
     }
 
+    void engineReportsSilence()
+    {
+        DaqSession session(modulePath());
+        TestSignal signal(session.instance().getContext());
+        const auto channel = std::make_shared<Channel>();
+        channel->id = QStringLiteral("test");
+        channel->signal = signal.value;
+
+        AcquisitionEngine engine;
+        QCOMPARE(engine.msSinceLastData(), qint64(-1));  // not running
+        QCOMPARE(engine.start({channel}), QString());
+        signal.send(0, 100);
+        QTRY_COMPARE(channel->buffer->size(), size_t(100));
+        QVERIFY(engine.msSinceLastData() < 1000);
+        QTest::qWait(700);  // the device says nothing: this is what a lost connection looks like
+        QVERIFY(engine.msSinceLastData() >= 600);
+        signal.send(100, 100);
+        QTRY_COMPARE(channel->buffer->size(), size_t(200));
+        QVERIFY(engine.msSinceLastData() < 600);
+        engine.stop();
+        QCOMPARE(engine.msSinceLastData(), qint64(-1));
+    }
+
+    void reachableCheck()
+    {
+        QVERIFY(DaqSession::isReachable(QStringLiteral("daqref://device0")));  // not a network device
+        QVERIFY(DaqSession::isLtConnection(QStringLiteral("daq.lt://169.254.61.22:80/stream")));
+        QVERIFY(!DaqSession::isLtConnection(QStringLiteral("daq.nd://192.168.1.10")));
+        QVERIFY(!DaqSession::isReachable(QStringLiteral("daq.lt://127.0.0.1:1/stream")));  // nothing listens on port 1
+    }
+
     void engineRestarts()
     {
         DaqSession session(modulePath());

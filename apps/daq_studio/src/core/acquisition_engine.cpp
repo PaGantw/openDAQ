@@ -202,6 +202,7 @@ QString AcquisitionEngine::start(const std::vector<ChannelPtr>& deviceChannels)
         return failures.isEmpty() ? QObject::tr("沒有可擷取的通道，請先在通道總表勾選要顯示的通道。") : failures.join(QLatin1Char('\n'));
 
     stopRequested_ = false;
+    lastDataMs_ = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     running_ = true;
     dispatchDone_ = false;
     dispatchThread_ = std::thread([this] { dispatchLoop(); });
@@ -231,6 +232,14 @@ void AcquisitionEngine::stop()
         dispatchThread_.join();  // everything that was read is stored before stop() returns
     running_ = false;
     Q_EMIT stopped();
+}
+
+qint64 AcquisitionEngine::msSinceLastData() const
+{
+    if (!running_)
+        return -1;
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    return std::max<qint64>(0, now - lastDataMs_.load());
 }
 
 double AcquisitionEngine::measuredRate(const QString& channelId) const
@@ -342,7 +351,9 @@ void AcquisitionEngine::run(std::vector<std::shared_ptr<ReaderState>> readers)
             rateStamp = now;
         }
 
-        if (!gotData)
+        if (gotData)
+            lastDataMs_ = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now().time_since_epoch()).count();
+        else
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
 

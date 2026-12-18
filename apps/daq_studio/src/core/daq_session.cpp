@@ -10,6 +10,7 @@
 #include <QRegularExpression>
 #include <QStringList>
 #include <QTcpSocket>
+#include <QUrl>
 
 #include <chrono>
 #include <thread>
@@ -369,6 +370,23 @@ QString DaqSession::resolveConnectionString(const QString& connectionString)
     if (path.isEmpty() || path == QLatin1String("/"))
         path = QStringLiteral("/stream");
     return match.captured(1) + match.captured(2) + QStringLiteral(":%1").arg(HttpPort) + path;
+}
+
+bool DaqSession::isLtConnection(const QString& connectionString)
+{
+    return isLtStreaming(connectionString);
+}
+
+bool DaqSession::isReachable(const QString& connectionString)
+{
+    if (!isLtStreaming(connectionString))
+        return true;
+    const QUrl url(connectionString);
+    if (!url.isValid() || url.host().isEmpty())
+        return true;
+    if (url.port() > 0)
+        return isPortOpen(url.host(), static_cast<quint16>(url.port()));
+    return isPortOpen(url.host(), LtDefaultPort) || isPortOpen(url.host(), HttpPort);
 }
 
 // [learn:add-device]

@@ -121,6 +121,9 @@ private:
     void updateIcons();
     void updateStatus();
     void reportGaps();
+    // Lost LT streaming connection: stop, drop the dead devices and keep trying to connect again (see tick()).
+    void checkConnection();
+    void tryReconnect();
     void saveSettings();
     void log(const QString& message);
 
@@ -183,6 +186,11 @@ private:
     QElapsedTimer sinceGapLog_;
     quint64 loggedGaps_ = 0;
     bool restartPending_ = false;
+
+    QStringList lostConnections_;         // connection strings that are being reconnected
+    bool resumeAfterReconnect_ = false;   // acquisition was running when the connection was lost
+    QElapsedTimer sinceReconnectTry_;
+    int reconnectAttempts_ = 0;
 };
 
 }  // namespace daq_studio

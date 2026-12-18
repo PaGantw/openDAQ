@@ -231,12 +231,98 @@ void MainWindow::tick()
     }
     if (auto* page = qobject_cast<DashboardPage*>(tabs_->currentWidget()); page && pages_->currentWidget() == tabs_)
         page->refresh();
+    checkConnection();
     if (engine_->running() && (!sinceStatus_.isValid() || sinceStatus_.elapsed() > 500))
     {
         updateStatus();
         reportGaps();
         sinceStatus_.start();
     }
+}
+
+namespace
+{
+constexpr qint64 kStallMs = 5000;     // no samples for this long = connection lost
+constexpr qint64 kRetryMs = 4000;     // pause between two reconnect attempts
+}  // namespace
+
+void MainWindow::checkConnection()
+{
+    if (!session_)
+        return;
+
+    if (lostConnections_.isEmpty())
+    {
+        if (!engine_->running() || engine_->msSinceLastData() < kStallMs)
+            return;
+        // Only devices on the network can drop off; simulated devices never stall.
+        const auto devices = session_->devices();
+        QVector<DeviceSnapshot> lost;
+        for (const auto& d : devices)
+            if (DaqSession::isLtConnection(d.connectionString))
+                lost.push_back(d);
+        if (lost.isEmpty())
+            return;
+
+        resumeAfterReconnect_ = true;
+        engine_->stop();
+        for (const auto& d : lost)
+        {
+            lostConnections_ << d.connectionString;
+            session_->removeDevice(d.globalId);
+        }
+        reconnectAttempts_ = 0;
+        sinceReconnectTry_.invalidate();
+        log(tr("與裝置的連線中斷（%1 秒沒有收到資料）：%2。程式會自動重新連線，連上後繼續擷取。")
+                .arg(kStallMs / 1000)
+                .arg(lostConnections_.join(QStringLiteral("、"))));
+        refreshTree();
+        return;
+    }
+
+    if (sinceReconnectTry_.isValid() && sinceReconnectTry_.elapsed() < kRetryMs)
+        return;
+    sinceReconnectTry_.start();
+    tryReconnect();
+}
+
+void MainWindow::tryReconnect()
+{
+    ++reconnectAttempts_;
+    QStringList stillLost;
+    bool added = false;
+    for (const auto& connection : lostConnections_)
+    {
+        if (!DaqSession::isReachable(connection))
+        {
+            stillLost << connection;
+            continue;
+        }
+        try
+        {
+            session_->addDevice(connection);
+            added = true;
+            log(tr("已重新連線：%1").arg(connection));
+        }
+        catch (const std::exception& e)
+        {
+            stillLost << connection;
+            // the device may need a few seconds to be ready again: log only the first failure
+            if (reconnectAttempts_ == 1)
+                log(tr("重新連線失敗，會繼續嘗試：%1（%2）").arg(connection, QString::fromLocal8Bit(e.what())));
+        }
+    }
+    if (!stillLost.isEmpty() && reconnectAttempts_ % 15 == 0)
+        log(tr("仍在嘗試重新連線（第 %1 次）：%2。要放棄的話，請按「移除」。").arg(reconnectAttempts_).arg(stillLost.join(QStringLiteral("、"))));
+    lostConnections_ = stillLost;
+    if (added)
+        refreshTree();
+    if (lostConnections_.isEmpty() && resumeAfterReconnect_)
+    {
+        resumeAfterReconnect_ = false;
+        toggleAcquisition();
+    }
+    updateStatus();
 }
 
 void MainWindow::reportGaps()
@@ -377,6 +463,9 @@ QString MainWindow::loadProjectFile(const QString& path)
 
     if (engine_->running())
         engine_->stop();
+
+    lostConnections_.clear();
+    resumeAfterReconnect_ = false;
 
     // devices first, so the channels exist when their settings and the dashboards are applied
     QStringList connected;
@@ -1017,6 +1106,7 @@ void MainWindow::connectTo(const QString& connectionString)
 {
     if (!session_)
         return;
+    lostConnections_.removeAll(connectionString);  // connected by hand: no need to reconnect it automatically
     log(tr("連線中：%1").arg(connectionString));
     QApplication::setOverrideCursor(Qt::WaitCursor);
     try
@@ -1046,6 +1136,14 @@ void MainWindow::removeSelectedDevice()
         item = item->parent();
     if (!item)
     {
+        if (!lostConnections_.isEmpty())
+        {
+            log(tr("已放棄重新連線：%1").arg(lostConnections_.join(QStringLiteral("、"))));
+            lostConnections_.clear();
+            resumeAfterReconnect_ = false;
+            updateStatus();
+            return;
+        }
         log(tr("請先在左側選取要移除的裝置。"));
         return;
     }
@@ -1060,6 +1158,8 @@ void MainWindow::removeAllDevices()
     if (!session_)
         return;
     session_->removeAllDevices();
+    lostConnections_.clear();
+    resumeAfterReconnect_ = false;
     log(tr("已移除全部裝置。"));
     refreshTree();
 }
@@ -1214,15 +1314,17 @@ void MainWindow::updateStatus()
     const int devices = tree_->topLevelItemCount();
     const bool running = engine_->running();
     if (pages_)
-        pages_->setCurrentWidget(devices > 0 || tabs_->count() > 1 ? static_cast<QWidget*>(tabs_) : welcome_);
+        pages_->setCurrentWidget(devices > 0 || !lostConnections_.isEmpty() || tabs_->count() > 1 ? static_cast<QWidget*>(tabs_) : welcome_);
     startAction_->setEnabled(devices > 0 && !running);
     stopAction_->setEnabled(running);
-    removeAction_->setEnabled(devices > 0 && allowed(Permission::ManageDevices));
+    removeAction_->setEnabled((devices > 0 || !lostConnections_.isEmpty()) && allowed(Permission::ManageDevices));
 
     const auto& colors = Theme::colors();
     const auto dot = [](const QColor& color, const QString& text)
     { return QStringLiteral("<span style=\"color:%1\">●</span>&nbsp; %2").arg(color.name(), text.toHtmlEscaped()); };
-    if (running)
+    if (!lostConnections_.isEmpty())
+        stateLabel_->setText(dot(colors.warning, tr("連線中斷，重新連線中…（已嘗試 %1 次）").arg(reconnectAttempts_)));
+    else if (running)
         stateLabel_->setText(dot(colors.good, tr("擷取中")));
     else if (devices > 0)
         stateLabel_->setText(dot(colors.textMuted, tr("已連線 %1 台裝置，未擷取").arg(devices)));
