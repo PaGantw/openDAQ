@@ -84,7 +84,7 @@ python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir C:\
 <tr><td>tests</td><td>自動測試</td></tr>
 <tr><td>build、CMakePredefinedTargets</td><td>建置用的輔助專案（ALL_BUILD、ZERO_CHECK 等），不需要修改</td></tr>
 </table>
-<figure><img src="img/03_vs_open.png"><figcaption>開啟 daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp，可看到連線裝置的程式 <code>DaqSession::addDevice</code></figcaption></figure>
+<figure><img src="img/03_vs_open.png"><figcaption>開啟 libraries <span class="arrow">→</span> daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp，可看到連線裝置的程式 <code>DaqSession::addDevice</code></figcaption></figure>
 
 <h2>6. 點選上方的「▶ 本機 Windows 偵錯工具」，建置並執行</h2>
 <ol>
@@ -113,7 +113,7 @@ python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir C:\
 <h2>8. 對照各功能的 C++ 原始碼</h2>
 <h3>用中斷點追蹤</h3>
 <ol>
-<li>在方案總管開啟 <code>daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp</code>，找到 <code>DaqSession::addDevice</code>（約第 405 行，<code>instance_.addDevice(...)</code>）。</li>
+<li>在方案總管開啟 <code>libraries <span class="arrow">→</span> daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp</code>，找到 <code>DaqSession::addDevice</code>（約第 405 行，<code>instance_.addDevice(...)</code>）。也可以按 <span class="kbd">Ctrl</span>+<span class="kbd">,</span> 輸入 daq_session.cpp 直接開啟，再按 <span class="kbd">Ctrl</span>+<span class="kbd">G</span> 輸入 405 跳到該行。</li>
 <li>在行號左邊點一下，出現紅點就是中斷點。</li>
 <li>按 <span class="kbd">F5</span> 執行，在程式中按「用模擬裝置開始」或「新增裝置」。程式會停在中斷點，下方可看到變數的值與「呼叫堆疊」：
 從按鈕 <code>MainWindow::addSimulatedDevice</code> <span class="arrow">→</span> <code>MainWindow::connectTo</code> <span class="arrow">→</span> <code>DaqSession::addDevice</code> <span class="arrow">→</span> openDAQ 的 <code>Instance::addDevice</code>。</li>

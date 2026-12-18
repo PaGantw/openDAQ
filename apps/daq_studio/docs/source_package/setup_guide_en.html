@@ -85,7 +85,7 @@ After a change to <code>CMakeLists.txt</code>, Visual Studio regenerates the sol
 <tr><td>tests</td><td>Automated tests</td></tr>
 <tr><td>build, CMakePredefinedTargets</td><td>Helper projects of the build (ALL_BUILD, ZERO_CHECK ...); no changes needed</td></tr>
 </table>
-<figure><img src="img/03_vs_open.png"><figcaption>daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp: <code>DaqSession::addDevice</code> connects a device</figcaption></figure>
+<figure><img src="img/03_vs_open.png"><figcaption>libraries <span class="arrow">→</span> daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp: <code>DaqSession::addDevice</code> connects a device</figcaption></figure>
 
 <h2>6. Press "▶ Local Windows Debugger" to build and run</h2>
 <ol>
@@ -114,7 +114,7 @@ After a change to <code>CMakeLists.txt</code>, Visual Studio regenerates the sol
 <h2>8. Find the C++ code of each feature</h2>
 <h3>Follow it with a breakpoint</h3>
 <ol>
-<li>In Solution Explorer open <code>daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp</code> and find <code>DaqSession::addDevice</code> (around line 405, <code>instance_.addDevice(...)</code>).</li>
+<li>In Solution Explorer open <code>libraries <span class="arrow">→</span> daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp</code> and find <code>DaqSession::addDevice</code> (around line 405, <code>instance_.addDevice(...)</code>). Shortcut: press <span class="kbd">Ctrl</span>+<span class="kbd">,</span>, type daq_session.cpp to open it, then <span class="kbd">Ctrl</span>+<span class="kbd">G</span> and 405 to jump to the line.</li>
 <li>Click left of the line number; a red dot marks the breakpoint.</li>
 <li>Press <span class="kbd">F5</span> and click "Start with simulated devices" or "Add device" in the program. It stops at the breakpoint; below you see the variables and the
 Call Stack: from the button <code>MainWindow::addSimulatedDevice</code> <span class="arrow">→</span> <code>MainWindow::connectTo</code> <span class="arrow">→</span> <code>DaqSession::addDevice</code> <span class="arrow">→</span> the openDAQ call <code>Instance::addDevice</code>.</li>
