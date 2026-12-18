@@ -1,4 +1,4 @@
-// Goes through the features of DAQ Studio the way a user does: menu entries, dialogs, tables and buttons of the
+// Goes through the features of openDAQ Studio the way a user does: menu entries, dialogs, tables and buttons of the
 // real main window. Runs with the simulated device by default, or with a real one:
 //   DAQ_STUDIO_TEST_DEVICE   connection string, e.g. daq.lt://192.168.0.10/stream
 //   DAQ_STUDIO_TEST_CHANNEL  text in the name of a channel that carries a 10 Hz sine
@@ -860,7 +860,7 @@ private Q_SLOTS:
         QDesktopServices::setUrlHandler(QStringLiteral("file"), &opened, "open");
         const QDir program(QCoreApplication::applicationDirPath());
         const QDir folder(program.filePath(QStringLiteral("manual")));
-        const auto name = [](const char* rest) { return QStringLiteral("DAQ_Studio_Manual_") + QLatin1String(rest); };
+        const auto name = [](const char* rest) { return QStringLiteral("openDAQ_Studio_Manual_") + QLatin1String(rest); };
         QStringList created;
         const bool own = !folder.exists();
         if (own)
@@ -1070,8 +1070,8 @@ int main(int argc, char* argv[])
 {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);  // so that the file dialogs can be operated
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("DAQ Studio Feature Check"));
-    QApplication::setOrganizationName(QStringLiteral("DAQ Studio Tests"));
+    QApplication::setApplicationName(QStringLiteral("openDAQ Studio Feature Check"));
+    QApplication::setOrganizationName(QStringLiteral("openDAQ Studio Tests"));
     QTemporaryDir settingsFolder;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsFolder.path());

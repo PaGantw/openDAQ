@@ -35,7 +35,7 @@ struct LoadedChannel
     std::vector<double> v;
 };
 
-// Reads files written by DAQ Studio (CSV with a time column, TDMS with Float64 waveform channels).
+// Reads files written by openDAQ Studio (CSV with a time column, TDMS with Float64 waveform channels).
 // Returns an empty string on success, otherwise a readable error.
 QString readRecording(const QString& path, std::vector<LoadedChannel>& channels);
 QString readCsvRecording(const QString& path, std::vector<LoadedChannel>& channels);

@@ -18,7 +18,7 @@ related: device-tree, troubleshooting, acquisition
 
 ## 注意事項
 
-- `daq.lt://` 沒有寫 port 時，openDAQ 預設用 7414。BMX60 用的是 80，所以要寫成 `daq.lt://<IP>:80/stream`。DAQ Studio 會自動判斷。
+- `daq.lt://` 沒有寫 port 時，openDAQ 預設用 7414。BMX60 用的是 80，所以要寫成 `daq.lt://<IP>:80/stream`。openDAQ Studio 會自動判斷。
 - 串流裝置連線成功後，**訊號可能要過一下才會出現**，不要馬上讀取訊號清單。
-- BMX60 同時只接受一個串流連線。DAQ Studio 連著時，其他程式會讀不到訊號。
+- BMX60 同時只接受一個串流連線。openDAQ Studio 連著時，其他程式會讀不到訊號。
 - 連線失敗時 C++ 會丟出 `daq::DaqException`，記得用 `try` / `catch` 處理。

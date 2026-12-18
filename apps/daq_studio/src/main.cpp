@@ -1,4 +1,4 @@
-// DAQ Studio entry point.
+// openDAQ Studio entry point.
 //
 //   daq_studio               start the GUI
 //   daq_studio --self-test   headless check: create an openDAQ instance, add a
@@ -37,7 +37,7 @@ QString defaultModulePath()
     return QCoreApplication::applicationDirPath();
 }
 
-// daq_studio.exe is a GUI program; show text output in the console it was started from.
+// opendaq_studio.exe is a GUI program; show text output in the console it was started from.
 // Output that is redirected to a file or pipe is left alone.
 void attachParentConsole()
 {
@@ -58,7 +58,7 @@ int runSelfTest(const QString& modulePath, const QString& connectionString)
     QTextStream out(stdout);
     try
     {
-        out << "DAQ Studio " << DAQ_STUDIO_VERSION << " self-test\n";
+        out << "openDAQ Studio " << DAQ_STUDIO_VERSION << " self-test\n";
         out << "openDAQ SDK " << daq_studio::DaqSession::sdkVersion() << "\n";
         out << "Module path: " << modulePath << "\n";
         out.flush();
@@ -108,12 +108,12 @@ int runSelfTest(const QString& modulePath, const QString& connectionString)
 int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("DAQ Studio"));
+    QApplication::setApplicationName(QStringLiteral("openDAQ Studio"));
     QApplication::setApplicationVersion(QStringLiteral(DAQ_STUDIO_VERSION));
-    QApplication::setOrganizationName(QStringLiteral("DAQ Studio"));
+    QApplication::setOrganizationName(QStringLiteral("openDAQ Studio"));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("DAQ Studio - measurement software based on openDAQ"));
+    parser.setApplicationDescription(QStringLiteral("openDAQ Studio - measurement software based on openDAQ"));
     parser.addHelpOption();
     parser.addVersionOption();
     QCommandLineOption selfTestOption(QStringLiteral("self-test"),

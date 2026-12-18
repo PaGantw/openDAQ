@@ -2,7 +2,7 @@
 # ---- videos: (file, title, [(image, caption)]) --------------------------------------------------
 VIDEOS = [
     ("v1_connect_and_view", "影片 1：連線裝置並即時觀看", [
-        ("01_welcome", "啟動 DAQ Studio：上方是工具列（①），左邊是「裝置與通道」（②）"),
+        ("01_welcome", "啟動 openDAQ Studio：上方是工具列（①），左邊是「裝置與通道」（②）"),
         ("02_add_device", "按「新增裝置」→ 搜尋區網裝置，或直接輸入位址，例如 daq.lt://169.254.61.22/stream"),
         ("03_live", "按「開始擷取」，波形圖、數值顯示、通道表會同時更新（③ 為通道表）"),
         ("05_channel_table", "在通道表可以勾選顯示、設定縮放 a / 偏移 b、歸零（Tare）與上下限"),
@@ -27,9 +27,9 @@ VIDEOS = [
 
 # ---- manual content: (title, intro, [(image or None, caption)], [bullets], video-or-None) -------
 SECTIONS = [
-    ("1. 安裝與啟動", "DAQ Studio 是以 openDAQ 為基礎的量測軟體，協助您連接裝置、擷取、錄製與分析資料，同時也是學習 openDAQ 程式開發的工具。", [
+    ("1. 安裝與啟動", "openDAQ Studio 是以 openDAQ 為基礎的量測軟體，協助您連接裝置、擷取、錄製與分析資料，同時也是學習 openDAQ 程式開發的工具。", [
         ("01_welcome", "主視窗。①工具列　②裝置與通道樹")],
-     ["Windows：解壓縮安裝資料夾後執行 daq_studio.exe（或使用 Setup.exe 安裝）。",
+     ["Windows：解壓縮安裝資料夾後執行 opendaq_studio.exe（或使用 Setup.exe 安裝）。",
       "第一次執行若啟用了使用者管理，會先出現登入視窗（見第 12 節）。",
       "介面語言預設為繁體中文，可在「檢視 → Language / 語言」切換為 English（重新啟動後生效）。",
       "系統需求：64 位元 Windows 10（1809 版以後）或 Windows 11。",
@@ -46,7 +46,7 @@ SECTIONS = [
      ["按工具列「新增裝置」。搜尋到的裝置會列在清單中，雙擊即可連接。",
       "找不到時，直接輸入位址：daq.lt://<IP>/stream（WebSocket 串流）、daq.nd://<IP>（原生串流）。",
       "沒有實體裝置時，可按「模擬裝置」體驗全部功能。",
-      "注意（BMX60）：同一時間只允許一個 openDAQ 串流，連著 DAQ Studio 時，裝置網頁會顯示 Streaming not possible。",
+      "注意（BMX60）：同一時間只允許一個 openDAQ 串流，連著 openDAQ Studio 時，裝置網頁會顯示 Streaming not possible。",
       "BMX60 的感測器種類與量程請在裝置自己的網頁設定。"], "v1_connect_and_view"),
     ("4. 即時擷取與面板", "按「開始擷取」後，各面板同步更新。", [
         ("03_live", "①工具列　②裝置與通道　③通道表　④即時畫面（波形圖與數值）")],
@@ -79,7 +79,7 @@ SECTIONS = [
         ("09_math_dialog", "數學通道對話框")],
      ["「分析 → 數學通道」：用公式（可引用其他通道）或濾波器建立新通道。",
       "新通道和一般通道一樣，可以顯示、錄製、設警報。",
-      "數學與濾波是 DAQ Studio 自己的運算引擎（不是 openDAQ 功能方塊）；右鍵「說明」可看到說明與範例。"], "v3_analysis_and_alarm"),
+      "數學與濾波是 openDAQ Studio 自己的運算引擎（不是 openDAQ 功能方塊）；右鍵「說明」可看到說明與範例。"], "v3_analysis_and_alarm"),
     ("9. 警報", "", [
         ("10_alarms", "警報分頁：①超限紀錄")],
      ["在通道表為通道設定上下限即可啟用。",
@@ -100,13 +100,13 @@ SECTIONS = [
         ("14_users", "使用者管理（管理者）")],
      ["三種角色：操作員（可擷取、錄製、執行測試程序）、工程師（另可改裝置、通道、數學通道與專案檔）、管理者（另可管理使用者）。",
       "帳號是選用的：沒有建立任何使用者時，程式不需要登入。第一位使用者必須是管理者。密碼以加鹽雜湊儲存。",
-      "注意：建立第一位使用者後，之後每次啟動都必須登入，且最後一位管理員無法在畫面上刪除。要恢復免登入，請在使用者管理視窗按「停用登入…」（會刪除所有使用者），或關閉程式後刪除 %APPDATA%\\DAQ Studio\\DAQ Studio\\users.json。"], None),
+      "注意：建立第一位使用者後，之後每次啟動都必須登入，且最後一位管理員無法在畫面上刪除。要恢復免登入，請在使用者管理視窗按「停用登入…」（會刪除所有使用者），或關閉程式後刪除 %APPDATA%\\openDAQ Studio\\openDAQ Studio\\users.json。"], None),
     ("13. 說明模式：看這段程式怎麼寫", "本軟體的設計目的之一，是協助客戶開發 openDAQ。", [
-        ("18_explain", "①程式說明面板：說明、範例、DAQ Studio 的寫法")],
+        ("18_explain", "①程式說明面板：說明、範例、openDAQ Studio 的寫法")],
      ["按工具列「說明模式」後點任何面板，或在面板／欄位上按右鍵選「說明」。",
       "說明文字目前只有繁體中文（程式碼與範例不受語言影響）。",
       "「範例」分頁提供可複製、可直接執行的 C++ 範例；亦有 Python 版本。",
-      "「DAQ Studio 的寫法」會顯示本軟體對應功能的原始碼位置。"], "v4_explain_mode"),
+      "「openDAQ Studio 的寫法」會顯示本軟體對應功能的原始碼位置。"], "v4_explain_mode"),
     ("14. 檢視選項與語言", "", [
         ("17_options", "顯示選項"),
         ("16_file_menu", "檔案選單")],
@@ -122,7 +122,7 @@ SECTIONS = [
 
 
 STR = {
-    "lang": "zh-Hant", "title": "DAQ Studio 使用手冊",
+    "lang": "zh-Hant", "title": "openDAQ Studio 使用手冊",
     "tagline": "以 openDAQ 為基礎的量測軟體：連線、擷取、錄製、分析與開發學習。",
     "note": "圖中紅框與數字標示本文所說明的位置。截圖為模擬裝置畫面。",
     "toc": "目錄", "figure": "圖", "video_in_pdf": "（影片請看 HTML 版手冊，或影片檔 videos/{v}.mp4，附字幕 {v}.srt）",

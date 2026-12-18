@@ -103,7 +103,7 @@ LearnPanel::LearnPanel(QWidget* parent)
     text_->setOpenLinks(false);
     tabs_->addTab(text_, tr("說明"));
     tabs_->addTab(createExampleTab(), tr("範例"));
-    tabs_->addTab(createSourceTab(), tr("DAQ Studio 的寫法"));
+    tabs_->addTab(createSourceTab(), tr("openDAQ Studio 的寫法"));
     layout->addWidget(tabs_, 1);
 
     connect(back_, &QToolButton::clicked, this, &LearnPanel::goBack);
@@ -449,7 +449,7 @@ void LearnPanel::updateRunButton()
     const bool busy = connection.startsWith(QLatin1String("daq.lt://")) && connections_ && connections_().contains(connection);
     hint_->setVisible(busy);
     if (busy)
-        hint_->setText(tr("DAQ Studio 正連著這台裝置。如果它同時只允許一個連線（例如 BMX60），請先在裝置清單移除它，再執行範例。"));
+        hint_->setText(tr("openDAQ Studio 正連著這台裝置。如果它同時只允許一個連線（例如 BMX60），請先在裝置清單移除它，再執行範例。"));
 }
 
 bool LearnPanel::running() const

@@ -25,7 +25,7 @@ related: add-device, device-tree, acquisition, develop-module
 | Domain signal | 數值對應的時間軸 |
 | Reader | 從訊號讀出數值和時間的工具 |
 
-## 在 DAQ Studio 裡怎麼學
+## 在 openDAQ Studio 裡怎麼學
 
 - 在任何地方按**右鍵 → 說明**，會看到那個功能的寫法與範例。
 - 按工具列的**說明模式**，再點一下想了解的地方。

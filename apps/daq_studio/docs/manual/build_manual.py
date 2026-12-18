@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Builds the DAQ Studio user manual (HTML + PDF) and the subtitled tutorial videos, in Traditional Chinese and English.
+"""Builds the openDAQ Studio user manual (HTML + PDF) and the subtitled tutorial videos, in Traditional Chinese and English.
 
 Usage: build_manual.py <output-folder>
   Needs Pillow, ffmpeg, node with playwright + chromium (for the PDF).
   Pictures: img/ (Chinese UI) and img_en/ (English UI), both made by the daq_studio_manual_shots tool.
-  Result: <output>/<lang>/DAQ_Studio_Manual_<lang>.html  (self-contained: pictures, videos and subtitles embedded)
-          <output>/<lang>/DAQ_Studio_Manual_<lang>.pdf
+  Result: <output>/<lang>/openDAQ_Studio_Manual_<lang>.html  (self-contained: pictures, videos and subtitles embedded)
+          <output>/<lang>/openDAQ_Studio_Manual_<lang>.pdf
           <output>/<lang>/videos/*.mp4 / .srt / .vtt
 The videos are slideshows of the screenshots with burned-in captions."""
 import base64, html, importlib, os, shutil, subprocess, sys
@@ -21,9 +21,9 @@ LANGS = [("zh-TW", "content_zh", "img"), ("en", "content_en", "img_en")]
 
 UI = {
     "zh-TW": dict(search="搜尋手冊…", none="找不到符合的內容", play="▶ 看示範", videos="影片教學", close="關閉", dark="深色", light="淺色",
-                  other="English", other_file="DAQ_Studio_Manual_en.html", pdf_video="影片請看 HTML 版手冊", top="回到頂端", video_hint="影片為逐步導覽，附字幕", steps="個步驟"),
+                  other="English", other_file="openDAQ_Studio_Manual_en.html", pdf_video="影片請看 HTML 版手冊", top="回到頂端", video_hint="影片為逐步導覽，附字幕", steps="個步驟"),
     "en": dict(search="Search the manual…", none="Nothing found", play="▶ Watch", videos="Video tutorials", close="Close", dark="Dark", light="Light",
-               other="繁體中文", other_file="DAQ_Studio_Manual_zh-TW.html", pdf_video="Watch it in the HTML manual", top="Back to top", video_hint="Step-by-step tours with subtitles", steps="steps"),
+               other="繁體中文", other_file="openDAQ_Studio_Manual_zh-TW.html", pdf_video="Watch it in the HTML manual", top="Back to top", video_hint="Step-by-step tours with subtitles", steps="steps"),
 }
 
 CSS = """
@@ -190,7 +190,7 @@ def main():
         outdir = os.path.join(OUT, lang); os.makedirs(outdir, exist_ok=True)
         imgdir = os.path.join(HERE, imgname)
         for v in c.VIDEOS: make_video(outdir, imgdir, c.STR["caption_font_size"], *v)
-        base = f"DAQ_Studio_Manual_{lang}"
+        base = f"openDAQ_Studio_Manual_{lang}"
         open(os.path.join(outdir, base + ".html"), "w", encoding="utf-8").write(build_html(c, imgdir, outdir, False, lang))
         pdf_html = os.path.join(outdir, "_pdf.html"); open(pdf_html, "w", encoding="utf-8").write(build_html(c, imgdir, outdir, True, lang))
         script = ("const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage();"

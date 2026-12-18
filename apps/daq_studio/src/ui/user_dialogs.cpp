@@ -35,7 +35,7 @@ namespace daq_studio
 std::optional<UserInfo> runLoginDialog(const UserStore& store, QWidget* parent)
 {
     QDialog dlg(parent);
-    dlg.setWindowTitle(QObject::tr("DAQ Studio 登入"));
+    dlg.setWindowTitle(QObject::tr("openDAQ Studio 登入"));
     auto* form = new QFormLayout(&dlg);
     auto* name = new QLineEdit(&dlg);
     auto* password = new QLineEdit(&dlg);

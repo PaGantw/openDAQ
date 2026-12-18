@@ -1,6 +1,6 @@
-# DAQ Studio 安裝教學
+# openDAQ Studio 安裝教學
 
-DAQ Studio 是以 openDAQ 為基礎的量測軟體。客戶只需要執行安裝檔，不必另外安裝 Qt、openDAQ 或 Visual C++。
+openDAQ Studio 是以 openDAQ 為基礎的量測軟體。客戶只需要執行安裝檔，不必另外安裝 Qt、openDAQ 或 Visual C++。
 
 ## 系統需求
 
@@ -10,12 +10,12 @@ DAQ Studio 是以 openDAQ 為基礎的量測軟體。客戶只需要執行安裝
 
 ## 安裝步驟
 
-1. 到 [Releases](../../../releases) 下載 `DAQ-Studio-<版本>-setup.exe`。
+1. 到 [Releases](../../../releases) 下載 `openDAQ-Studio-<版本>-setup.exe`。
 2. 雙擊執行。Windows 若顯示藍色的「Windows 已保護您的電腦」：
    因為安裝檔沒有數位簽章，請按 **其他資訊** → **仍要執行**。
 3. 依畫面指示按「下一步」。可選擇是否建立桌面捷徑。
    預設安裝給目前使用者，不需要系統管理員權限；若要安裝給所有使用者，請在詢問時選擇。
-4. 安裝完成後，從開始功能表或桌面捷徑啟動 **DAQ Studio**。
+4. 安裝完成後，從開始功能表或桌面捷徑啟動 **openDAQ Studio**。
 
 ## 第一次使用
 
@@ -29,7 +29,7 @@ DAQ Studio 是以 openDAQ 為基礎的量測軟體。客戶只需要執行安裝
 
 ## 免安裝版
 
-下載 `DAQ-Studio-<版本>-win64.zip`，解壓縮到任意資料夾，執行 `daq_studio.exe` 即可。
+下載 `openDAQ-Studio-<版本>-win64.zip`，解壓縮到任意資料夾，執行 `opendaq_studio.exe` 即可。
 
 ## 切換語言
 
@@ -37,8 +37,8 @@ DAQ Studio 是以 openDAQ 為基礎的量測軟體。客戶只需要執行安裝
 
 ## 解除安裝
 
-Windows **設定 → 應用程式 → 已安裝的應用程式 → DAQ Studio → 解除安裝**。
-您的錄製檔不會被刪除。設定存在登錄檔 `HKCU\Software\DAQ Studio`，使用者帳號檔在 `%APPDATA%\DAQ Studio\DAQ Studio\users.json`，解除安裝不會移除這些。
+Windows **設定 → 應用程式 → 已安裝的應用程式 → openDAQ Studio → 解除安裝**。
+您的錄製檔不會被刪除。設定存在登錄檔 `HKCU\Software\openDAQ Studio`，使用者帳號檔在 `%APPDATA%\openDAQ Studio\openDAQ Studio\users.json`，解除安裝不會移除這些。
 
 ## 常見問題
 
@@ -46,6 +46,6 @@ Windows **設定 → 應用程式 → 已安裝的應用程式 → DAQ Studio �
 |---|---|
 | 搜尋不到裝置 | 確認電腦與裝置在同一網段；若清單沒有列出，請直接輸入位址（例如 link-local 的 169.254.x.x 裝置） |
 | 裝置網頁顯示 Streaming not possible | BMX60 一次只允許一個 openDAQ 串流，請關閉其他連線 |
-| 防火牆擋住 | 允許 DAQ Studio 的網路存取（私人網路） |
-| 忘記登入密碼 | 關閉程式，刪除 `%APPDATA%\DAQ Studio\DAQ Studio\users.json`（會刪除所有使用者） |
+| 防火牆擋住 | 允許 openDAQ Studio 的網路存取（私人網路） |
+| 忘記登入密碼 | 關閉程式，刪除 `%APPDATA%\openDAQ Studio\openDAQ Studio\users.json`（會刪除所有使用者） |
 | 資料有缺漏 | 使用有線網路與品質良好的網卡，錄製時避免大量操作畫面 |

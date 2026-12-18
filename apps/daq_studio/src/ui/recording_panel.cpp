@@ -176,7 +176,7 @@ void RecordingPanel::loadSettings()
 {
     const QSettings s;
     folder_->setText(s.value(QStringLiteral("recording/folder"),
-                             QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(QStringLiteral("DAQ Studio")))
+                             QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(QStringLiteral("openDAQ Studio")))
                          .toString());
     baseName_->setText(s.value(QStringLiteral("recording/name"), QStringLiteral("recording")).toString());
     csv_->setChecked(s.value(QStringLiteral("recording/csv"), true).toBool());

@@ -1,6 +1,6 @@
-# DAQ Studio installation guide
+# openDAQ Studio installation guide
 
-DAQ Studio is a measurement program built on openDAQ. Customers only run the installer; Qt, openDAQ and the Visual C++ runtime are included.
+openDAQ Studio is a measurement program built on openDAQ. Customers only run the installer; Qt, openDAQ and the Visual C++ runtime are included.
 
 ## Requirements
 
@@ -10,12 +10,12 @@ DAQ Studio is a measurement program built on openDAQ. Customers only run the ins
 
 ## Install
 
-1. Download `DAQ-Studio-<version>-setup.exe` from [Releases](../../../releases).
+1. Download `openDAQ-Studio-<version>-setup.exe` from [Releases](../../../releases).
 2. Double-click it. If Windows shows the blue "Windows protected your PC" window, the installer is not code-signed:
    click **More info** and then **Run anyway**.
 3. Follow the wizard. You can choose whether to create a desktop shortcut.
    By default it installs for the current user and needs no administrator rights; choose all users if asked and wanted.
-4. Start **DAQ Studio** from the Start menu or the desktop shortcut.
+4. Start **openDAQ Studio** from the Start menu or the desktop shortcut.
 
 ## First start
 
@@ -29,7 +29,7 @@ DAQ Studio is a measurement program built on openDAQ. Customers only run the ins
 
 ## Portable version
 
-Download `DAQ-Studio-<version>-win64.zip`, unpack it anywhere and run `daq_studio.exe`.
+Download `openDAQ-Studio-<version>-win64.zip`, unpack it anywhere and run `opendaq_studio.exe`.
 
 ## Language
 
@@ -37,8 +37,8 @@ Menu **View > Language** (restart to apply): Traditional Chinese or English.
 
 ## Uninstall
 
-Windows **Settings > Apps > Installed apps > DAQ Studio > Uninstall**.
-Your recordings are kept. Settings are stored in the registry (`HKCU\Software\DAQ Studio`) and the user accounts file is `%APPDATA%\DAQ Studio\DAQ Studio\users.json`; uninstalling does not remove them.
+Windows **Settings > Apps > Installed apps > openDAQ Studio > Uninstall**.
+Your recordings are kept. Settings are stored in the registry (`HKCU\Software\openDAQ Studio`) and the user accounts file is `%APPDATA%\openDAQ Studio\openDAQ Studio\users.json`; uninstalling does not remove them.
 
 ## Troubleshooting
 
@@ -46,6 +46,6 @@ Your recordings are kept. Settings are stored in the registry (`HKCU\Software\DA
 |---|---|
 | No device found | Computer and device must be on the same network; if the device is not listed, type its address (for example a link-local 169.254.x.x device) |
 | Device web page says Streaming not possible | A BMX60 allows one openDAQ stream at a time; close other connections |
-| Firewall blocks it | Allow DAQ Studio network access (private networks) |
-| Forgot the login password | Close the program and delete `%APPDATA%\DAQ Studio\DAQ Studio\users.json` (deletes all users) |
+| Firewall blocks it | Allow openDAQ Studio network access (private networks) |
+| Forgot the login password | Close the program and delete `%APPDATA%\openDAQ Studio\openDAQ Studio\users.json` (deletes all users) |
 | Data gaps | Use a wired network with a good adapter; avoid heavy UI work while recording |

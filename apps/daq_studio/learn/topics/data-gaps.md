@@ -11,7 +11,7 @@ related: acquisition, plot, troubleshooting
 
 `少了幾筆 = (tick 差 ÷ delta) − 1`
 
-## 在 DAQ Studio 裡看到的
+## 在 openDAQ Studio 裡看到的
 
 - 狀態列顯示缺漏次數和筆數。
 - 通道表的「缺漏」欄顯示各通道的情況。

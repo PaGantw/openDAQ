@@ -19,7 +19,7 @@ related: data-gaps, plot, numeric, channel-table
 
 `秒 = tick × 分子 ÷ 分母`
 
-## DAQ Studio 的作法
+## openDAQ Studio 的作法
 
 1. 每個通道建立一個 Reader，統一轉成 `double` 和 `int64`。
 2. 用**另一條執行緒**讀取，畫面才不會卡住。
@@ -29,4 +29,4 @@ related: data-gaps, plot, numeric, channel-table
 
 - **不要用「第幾個」來指定訊號。** 串流裝置通知訊號的順序不固定，BMX60 每次連線都可能不同。用名稱找才不會讀錯通道。
 - **不要只看 `getAvailableCount()` 決定要不要讀。** 如果佇列最前面是「時間間斷」的通知，它會一直回傳 0，程式就卡住了。直接呼叫 `read` 才會把通知拿掉。
-- 停止後再重新訂閱，有些串流裝置的時間會算錯。DAQ Studio 在連線期間會保持訂閱來避免。
+- 停止後再重新訂閱，有些串流裝置的時間會算錯。openDAQ Studio 在連線期間會保持訂閱來避免。

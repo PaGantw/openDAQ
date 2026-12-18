@@ -113,7 +113,7 @@ QString Recorder::infoJson(double startUnix) const
 {
     QJsonObject root;
     root[QStringLiteral("format")] = QStringLiteral("daq-studio-recording-info");
-    root[QStringLiteral("application")] = QStringLiteral("DAQ Studio");
+    root[QStringLiteral("application")] = QStringLiteral("openDAQ Studio");
     root[QStringLiteral("start_time")] = QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(startUnix * 1000.0)).toString(Qt::ISODateWithMs);
     root[QStringLiteral("start_unix_time")] = startUnix;
     root[QStringLiteral("triggered")] = settings_.triggered;

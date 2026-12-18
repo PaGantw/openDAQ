@@ -145,7 +145,7 @@ QString CsvWriter::open(const QString& path, const std::vector<RecordChannelInfo
             return QObject::tr("無法建立檔案：%1").arg(file);
         }
         files_ << file;
-        std::string head = "# DAQ Studio recording\n# start," + startText.toStdString() + "\n";
+        std::string head = "# openDAQ Studio recording\n# start," + startText.toStdString() + "\n";
         const double rate = channels[static_cast<size_t>(g.channels[0])].sampleRate;
         head += "# sample rate [Hz]," + std::to_string(rate) + "\n";
         head += "time [s]";
@@ -276,8 +276,8 @@ void TdmsWriter::flushSegment()
         meta.str(QStringLiteral("/"));
         meta.u32(0xFFFFFFFF);
         meta.u32(2);
-        writeStringProperty(meta, QStringLiteral("name"), QStringLiteral("DAQ Studio recording"));
-        writeStringProperty(meta, QStringLiteral("author"), QStringLiteral("DAQ Studio"));
+        writeStringProperty(meta, QStringLiteral("name"), QStringLiteral("openDAQ Studio recording"));
+        writeStringProperty(meta, QStringLiteral("author"), QStringLiteral("openDAQ Studio"));
         meta.str(tdmsPath(group));
         meta.u32(0xFFFFFFFF);
         meta.u32(1);

@@ -166,7 +166,7 @@ QString writeReportPdf(const QString& path, const ReportData& d)
     pdf.setPageSize(QPageSize(QPageSize::A4));
     pdf.setResolution(150);
     pdf.setTitle(d.title);
-    pdf.setCreator(QStringLiteral("DAQ Studio"));
+    pdf.setCreator(QStringLiteral("openDAQ Studio"));
     QPainter p(&pdf);
     if (!p.isActive())
         return QObject::tr("無法建立 PDF");

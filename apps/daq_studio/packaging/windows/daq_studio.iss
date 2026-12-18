@@ -1,4 +1,4 @@
-﻿; Inno Setup script for DAQ Studio. Built by package.ps1 with /DAppVersion=... /DSourceDir=... /DOutputDir=...
+﻿; Inno Setup script for openDAQ Studio. Built by package.ps1 with /DAppVersion=... /DSourceDir=... /DOutputDir=...
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
@@ -11,14 +11,14 @@
 
 [Setup]
 AppId={{6D7B0E3A-5E51-4B64-9C0B-DA95D0D1F5A1}
-AppName=DAQ Studio
+AppName=openDAQ Studio
 AppVersion={#AppVersion}
-AppPublisher=DAQ Studio
-DefaultDirName={autopf}\DAQ Studio
-DefaultGroupName=DAQ Studio
-UninstallDisplayIcon={app}\daq_studio.exe
+AppPublisher=openDAQ Studio
+DefaultDirName={autopf}\openDAQ Studio
+DefaultGroupName=openDAQ Studio
+UninstallDisplayIcon={app}\opendaq_studio.exe
 OutputDir={#OutputDir}
-OutputBaseFilename=DAQ-Studio-{#AppVersion}-setup
+OutputBaseFilename=openDAQ-Studio-{#AppVersion}-setup
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
@@ -120,10 +120,10 @@ zhtw.StatusUninstalling=正在移除 %1...
 [CustomMessages]
 english.DesktopIcon=Create a desktop shortcut
 english.Shortcuts=Shortcuts:
-english.StartProgram=Start DAQ Studio
+english.StartProgram=Start openDAQ Studio
 zhtw.DesktopIcon=建立桌面捷徑
 zhtw.Shortcuts=捷徑：
-zhtw.StartProgram=啟動 DAQ Studio
+zhtw.StartProgram=啟動 openDAQ Studio
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Shortcuts}"
@@ -132,10 +132,10 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Sho
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\DAQ Studio"; Filename: "{app}\daq_studio.exe"
-Name: "{group}\DAQ Studio 使用手冊"; Filename: "{app}\manual\DAQ_Studio_Manual_zh-TW.html"; Check: FileExists(ExpandConstant('{app}\manual\DAQ_Studio_Manual_zh-TW.html'))
-Name: "{group}\DAQ Studio User Manual"; Filename: "{app}\manual\DAQ_Studio_Manual_en.html"; Check: FileExists(ExpandConstant('{app}\manual\DAQ_Studio_Manual_en.html'))
-Name: "{autodesktop}\DAQ Studio"; Filename: "{app}\daq_studio.exe"; Tasks: desktopicon
+Name: "{group}\openDAQ Studio"; Filename: "{app}\opendaq_studio.exe"
+Name: "{group}\openDAQ Studio 使用手冊"; Filename: "{app}\manual\openDAQ_Studio_Manual_zh-TW.html"; Check: FileExists(ExpandConstant('{app}\manual\openDAQ_Studio_Manual_zh-TW.html'))
+Name: "{group}\openDAQ Studio User Manual"; Filename: "{app}\manual\openDAQ_Studio_Manual_en.html"; Check: FileExists(ExpandConstant('{app}\manual\openDAQ_Studio_Manual_en.html'))
+Name: "{autodesktop}\openDAQ Studio"; Filename: "{app}\opendaq_studio.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\daq_studio.exe"; Description: "{cm:StartProgram}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\opendaq_studio.exe"; Description: "{cm:StartProgram}"; Flags: nowait postinstall skipifsilent

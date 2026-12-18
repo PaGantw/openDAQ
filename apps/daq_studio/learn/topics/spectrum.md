@@ -7,7 +7,7 @@ related: plot, math-channels, acquisition
 
 ## 設定
 
-- **視窗大小**（點數）：越大頻率解析度越好，但更新較慢。DAQ Studio 會取不超過可用資料量的最大 2 的次方。
+- **視窗大小**（點數）：越大頻率解析度越好，但更新較慢。openDAQ Studio 會取不超過可用資料量的最大 2 的次方。
 - **視窗函數**：矩形、Hann、Hamming、Blackman、Flat-top。想看清楚尖峰的大小用 Flat-top，想分開相近的頻率用 Hann。
 - **去除平均值**：避免 0 Hz 的直流成分蓋過其他頻率。
 

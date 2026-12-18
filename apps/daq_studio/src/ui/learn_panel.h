@@ -41,7 +41,7 @@ namespace daq_studio
 class CodeHighlighter;
 
 // Help panel: explanation, an example program that can be changed, run and exported, and the source code of
-// DAQ Studio itself.
+// openDAQ Studio itself.
 class LearnPanel : public QWidget
 {
     Q_OBJECT

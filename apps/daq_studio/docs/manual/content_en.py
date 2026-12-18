@@ -2,7 +2,7 @@
 
 VIDEOS = [
     ("v1_connect_and_view", "Video 1: Connect a device and watch live data", [
-        ("01_welcome", "Start DAQ Studio: toolbar on top (1), Devices and channels on the left (2)"),
+        ("01_welcome", "Start openDAQ Studio: toolbar on top (1), Devices and channels on the left (2)"),
         ("02_add_device", "Click Add device: pick a device found on the network, or type an address such as daq.lt://169.254.61.22/stream"),
         ("03_live", "Click Start acquisition: waveform, numeric display and channel table update together ((3) is the channel table)"),
         ("05_channel_table", "In the channel table: show or hide a channel, set scale a / offset b, tare, and limits"),
@@ -26,9 +26,9 @@ VIDEOS = [
 ]
 
 SECTIONS = [
-    ("1. Install and start", "DAQ Studio is a measurement program built on openDAQ. It connects to devices, acquires, records and analyzes data, and it also teaches how to program openDAQ.", [
+    ("1. Install and start", "openDAQ Studio is a measurement program built on openDAQ. It connects to devices, acquires, records and analyzes data, and it also teaches how to program openDAQ.", [
         ("01_welcome", "Main window. (1) toolbar, (2) devices and channels tree")],
-     ["Run Setup.exe and follow the wizard; start DAQ Studio from the Start menu or the desktop shortcut. The portable zip runs from any folder (daq_studio.exe).",
+     ["Run Setup.exe and follow the wizard; start openDAQ Studio from the Start menu or the desktop shortcut. The portable zip runs from any folder (opendaq_studio.exe).",
       "Windows needs a 64-bit Windows 10 (1809 or later) or Windows 11. Setup.exe is not code-signed, so Windows may warn about an unknown publisher: click More info, then Run anyway.",
       "The first time you search for devices the Windows firewall may ask for permission: click Allow.",
       "If user management is on, a login window appears at start (see section 12).",
@@ -44,7 +44,7 @@ SECTIONS = [
      ["Click Add device in the toolbar. Found devices are listed; double-click one to connect.",
       "If nothing is found, type an address: daq.lt://<IP>/stream (WebSocket streaming), daq.nd://<IP> (native streaming).",
       "Without hardware, click Simulated devices to try every function.",
-      "Note (BMX60): only one openDAQ stream is allowed at a time. While DAQ Studio is connected, the device web page shows Streaming not possible.",
+      "Note (BMX60): only one openDAQ stream is allowed at a time. While openDAQ Studio is connected, the device web page shows Streaming not possible.",
       "Sensor type and range of a BMX60 are set on the device's own web page."], "v1_connect_and_view"),
     ("4. Live acquisition and panels", "Click Start acquisition and all panels update together.", [
         ("03_live", "(1) toolbar (2) devices and channels (3) channel table (4) live view (waveform and values)")],
@@ -77,7 +77,7 @@ SECTIONS = [
         ("09_math_dialog", "Math channel dialog")],
      ["Analysis > Math channel: build a new channel from a formula (using other channels) or a filter.",
       "The new channel behaves like any other: show it, record it, set alarms on it.",
-      "Math and filters are DAQ Studio's own calculation engine (not openDAQ function blocks); right-click > Help shows the description and examples."], "v3_analysis_and_alarm"),
+      "Math and filters are openDAQ Studio's own calculation engine (not openDAQ function blocks); right-click > Help shows the description and examples."], "v3_analysis_and_alarm"),
     ("9. Alarms", "", [
         ("10_alarms", "Alarms tab: (1) the log of exceeded limits")],
      ["Set limits in the channel table to switch alarms on.",
@@ -98,12 +98,12 @@ SECTIONS = [
         ("14_users", "User management (administrator)")],
      ["Three roles: Operator (can acquire, record and run test sequences), Engineer (can also change devices, channels, math channels and project files), Administrator (can also manage users).",
       "Accounts are optional: with no user at all the program needs no login. The first user has to be an administrator. Passwords are stored salted and hashed.",
-      "Note: once the first user exists, every start needs a login, and the last administrator cannot be deleted in the window. To go back to no login, press Disable login... in the user management window (this deletes all users), or close the program and delete %APPDATA%\\DAQ Studio\\DAQ Studio\\users.json."], None),
+      "Note: once the first user exists, every start needs a login, and the last administrator cannot be deleted in the window. To go back to no login, press Disable login... in the user management window (this deletes all users), or close the program and delete %APPDATA%\\openDAQ Studio\\openDAQ Studio\\users.json."], None),
     ("13. Explain mode: see how it is programmed", "One purpose of this program is to help customers develop with openDAQ.", [
-        ("18_explain", "(1) code panel: description, examples, how DAQ Studio does it")],
+        ("18_explain", "(1) code panel: description, examples, how openDAQ Studio does it")],
      ["Click Explain mode in the toolbar and then any panel, or right-click a panel or field and choose Help.",
       "The Examples tab has C++ examples that can be copied and run; there are Python versions too.",
-      "The 'How DAQ Studio does it' tab shows the source of the matching feature in this program.",
+      "The 'How openDAQ Studio does it' tab shows the source of the matching feature in this program.",
       "The help texts themselves are currently written in Traditional Chinese only; the code and examples are language-independent."], "v4_explain_mode"),
     ("14. Display options and language", "", [
         ("17_options", "Display options"),
@@ -118,7 +118,7 @@ SECTIONS = [
 ]
 
 STR = {
-    "lang": "en", "title": "DAQ Studio User Manual",
+    "lang": "en", "title": "openDAQ Studio User Manual",
     "tagline": "A measurement program built on openDAQ: connect, acquire, record, analyze and learn to develop.",
     "note": "Red frames and numbers in the pictures mark the places the text talks about. Pictures show simulated devices.",
     "toc": "Contents", "figure": "Figure", "video_in_pdf": " (watch it in the HTML manual, or the file videos/{v}.mp4 with subtitles {v}.srt)",

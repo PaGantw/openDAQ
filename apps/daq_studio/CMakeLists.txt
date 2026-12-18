@@ -1,5 +1,5 @@
-# DAQ Studio - a Catman-like measurement application built on openDAQ + Qt 6.
-set(DAQ_STUDIO_VERSION "0.1.0")
+# openDAQ Studio - a Catman-like measurement application built on openDAQ + Qt 6.
+set(DAQ_STUDIO_VERSION "1.0.0")
 
 find_package(Qt6 6.4 QUIET COMPONENTS Widgets Network Test)
 if (NOT Qt6_FOUND)
@@ -8,7 +8,7 @@ if (NOT Qt6_FOUND)
 endif()
 if (NOT Qt6_FOUND)
     message(FATAL_ERROR
-        "DAQ Studio needs Qt 6 (Widgets, Network, Test), but CMake could not find it.\n"
+        "openDAQ Studio needs Qt 6 (Widgets, Network, Test), but CMake could not find it.\n"
         "  CMAKE_PREFIX_PATH (CMake variable): ${CMAKE_PREFIX_PATH}\n"
         "  CMAKE_PREFIX_PATH (environment):    $ENV{CMAKE_PREFIX_PATH}\n"
         "  Qt6_DIR:                            ${Qt6_DIR}\n"
@@ -17,7 +17,7 @@ if (NOT Qt6_FOUND)
         "If Qt6_DIR above is set to a wrong folder, delete the build folder and configure again.\n"
         "See docs/BUILD_zh-TW.md for step-by-step instructions.")
 endif()
-message(STATUS "DAQ Studio ${DAQ_STUDIO_VERSION}: using Qt ${Qt6_VERSION} from ${Qt6_DIR}")
+message(STATUS "openDAQ Studio ${DAQ_STUDIO_VERSION}: using Qt ${Qt6_VERSION} from ${Qt6_DIR}")
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -113,7 +113,7 @@ target_compile_features(daq_studio_core PUBLIC cxx_std_17)
 target_link_libraries(daq_studio_core PUBLIC daq::opendaq Qt6::Core Qt6::Gui Qt6::Network)
 # Optional HDF5 recording (MATLAB: h5read). A system/vcpkg HDF5 is used when found, otherwise HDF5 is built from source
 # (static, no zlib/szip). Turn off with -DDAQ_STUDIO_ENABLE_HDF5=OFF; the app then just hides the HDF5 option.
-option(DAQ_STUDIO_ENABLE_HDF5 "Build DAQ Studio with HDF5 recording support" ON)
+option(DAQ_STUDIO_ENABLE_HDF5 "Build openDAQ Studio with HDF5 recording support" ON)
 if(DAQ_STUDIO_ENABLE_HDF5)
     find_package(HDF5 COMPONENTS C QUIET)
     if(HDF5_FOUND)
@@ -124,7 +124,7 @@ if(DAQ_STUDIO_ENABLE_HDF5)
             target_link_libraries(daq_studio_hdf5_system INTERFACE ${HDF5_LIBRARIES})
             set(DAQ_STUDIO_HDF5_TARGET daq_studio_hdf5_system)
         endif()
-        message(STATUS "DAQ Studio: using HDF5 ${HDF5_VERSION}")
+        message(STATUS "openDAQ Studio: using HDF5 ${HDF5_VERSION}")
     else()
         include(FetchContent)
         set(HDF5_ENABLE_Z_LIB_SUPPORT OFF CACHE BOOL "" FORCE)
@@ -201,7 +201,7 @@ if(DAQ_STUDIO_ENABLE_HDF5)
         if(TARGET hdf5-static)
             target_compile_options(hdf5-static PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/WX-,-Wno-error>)
         endif()
-        message(STATUS "DAQ Studio: built HDF5 from source (target ${DAQ_STUDIO_HDF5_TARGET})")
+        message(STATUS "openDAQ Studio: built HDF5 from source (target ${DAQ_STUDIO_HDF5_TARGET})")
     endif()
     if(DAQ_STUDIO_HDF5_TARGET)
         target_link_libraries(daq_studio_core PUBLIC ${DAQ_STUDIO_HDF5_TARGET})
@@ -241,7 +241,7 @@ foreach(name IN ITEMS CMakeLists.txt utf8_console.cpp README.md)
     string(APPEND qrc "<file alias=\"template/${name}\">${CMAKE_CURRENT_SOURCE_DIR}/learn/template/${name}</file>\n")
 endforeach()
 foreach(source_file IN LISTS DAQ_STUDIO_SHOWN_SOURCES)
-    set(absolute ${CMAKE_CURRENT_SOURCE_DIR}/${source_file})          # DAQ Studio
+    set(absolute ${CMAKE_CURRENT_SOURCE_DIR}/${source_file})          # openDAQ Studio
     if (NOT EXISTS ${absolute})
         set(absolute ${PROJECT_SOURCE_DIR}/${source_file})            # openDAQ SDK
     endif()
@@ -261,6 +261,7 @@ file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/learn.qrc CONTENT "${qrc}" @ON
 set(DAQ_STUDIO_LEARN_QRC ${CMAKE_CURRENT_BINARY_DIR}/learn.qrc)
 
 add_executable(daq_studio WIN32 src/main.cpp ${DAQ_STUDIO_LEARN_QRC})
+set_target_properties(daq_studio PROPERTIES OUTPUT_NAME "opendaq_studio")
 target_link_libraries(daq_studio PRIVATE daq_studio_ui)
 
 # English user interface: translations/daq_studio_en.ts is compiled to translations/daq_studio_en.qm next to the program
@@ -273,11 +274,11 @@ if(TARGET Qt6::lrelease)
         COMMAND Qt6::lrelease ${CMAKE_CURRENT_SOURCE_DIR}/translations/daq_studio_en.ts -qm $<TARGET_FILE_DIR:daq_studio>/translations/daq_studio_en.qm
         COMMENT "Compiling the English translation")
 else()
-    message(STATUS "DAQ Studio: Qt LinguistTools not found, the English translation will not be built")
+    message(STATUS "openDAQ Studio: Qt LinguistTools not found, the English translation will not be built")
 endif()
 
 # The manuals (Help menu) are opened from the folder "manual" next to the program
-file(GLOB_RECURSE DAQ_STUDIO_MANUALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/manual/dist/DAQ_Studio_Manual_*)
+file(GLOB_RECURSE DAQ_STUDIO_MANUALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/manual/dist/openDAQ_Studio_Manual_*)
 if(DAQ_STUDIO_MANUALS)
     add_custom_command(TARGET daq_studio POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:daq_studio>/manual
@@ -316,7 +317,7 @@ foreach(module_target IN ITEMS ref_device_module ref_fb_module native_stream_cl_
     endif()
 endforeach()
 
-# Windows: copy the Qt runtime DLLs next to daq_studio.exe after each build,
+# Windows: copy the Qt runtime DLLs next to opendaq_studio.exe after each build,
 # so the app can be started by double-clicking it.
 if (WIN32)
     set(_qt_bin_dir "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
@@ -325,10 +326,10 @@ if (WIN32)
         add_custom_command(TARGET daq_studio POST_BUILD
             COMMAND "${WINDEPLOYQT_EXECUTABLE}" --no-translations --no-compiler-runtime
                     "$<TARGET_FILE:daq_studio>"
-            COMMENT "Copying Qt runtime next to daq_studio.exe (windeployqt)"
+            COMMENT "Copying Qt runtime next to opendaq_studio.exe (windeployqt)"
             VERBATIM)
     else()
-        message(WARNING "windeployqt not found - add ${_qt_bin_dir} to PATH before running daq_studio.exe")
+        message(WARNING "windeployqt not found - add ${_qt_bin_dir} to PATH before running opendaq_studio.exe")
     endif()
 endif()
 
@@ -363,7 +364,7 @@ add_executable(daq_studio_tests tests/daq_studio_tests.cpp ${DAQ_STUDIO_LEARN_QR
 target_link_libraries(daq_studio_tests PRIVATE daq_studio_ui Qt6::Test)
 add_dependencies(daq_studio_tests daq_studio)
 if (WIN32)
-    # windeployqt copies what daq_studio.exe needs; the tests need Qt6Test.dll as well
+    # windeployqt copies what opendaq_studio.exe needs; the tests need Qt6Test.dll as well
     add_custom_command(TARGET daq_studio_tests POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::Test> $<TARGET_FILE_DIR:daq_studio_tests>
         VERBATIM)

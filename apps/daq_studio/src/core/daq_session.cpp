@@ -411,7 +411,7 @@ daq::DevicePtr DaqSession::addDevice(const QString& connectionString)
                 // The HBK BMX60 accepts a second connection but closes it without announcing signals.
                 instance_.removeDevice(device);
                 throw std::runtime_error("The device was reached but did not announce any signals. "
-                                         "It may already be streaming to another program or DAQ Studio window; close that one and try again.");
+                                         "It may already be streaming to another program or openDAQ Studio window; close that one and try again.");
             }
             keepSubscribed(device);
         }

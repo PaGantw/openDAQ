@@ -157,8 +157,8 @@
     </message>
     <message>
         <location filename="../src/core/hdf5_io.cpp" line="287" />
-        <source>不是 DAQ Studio 的 HDF5 錄製檔（找不到 /channels）</source>
-        <translation>Not a DAQ Studio HDF5 recording (/channels not found)</translation>
+        <source>不是 openDAQ Studio 的 HDF5 錄製檔（找不到 /channels）</source>
+        <translation>Not a openDAQ Studio HDF5 recording (/channels not found)</translation>
     </message>
     <message>
         <location filename="../src/core/hdf5_io.cpp" line="327" />
@@ -552,8 +552,8 @@
     </message>
     <message>
         <location filename="../src/ui/user_dialogs.cpp" line="38" />
-        <source>DAQ Studio 登入</source>
-        <translation>DAQ Studio login</translation>
+        <source>openDAQ Studio 登入</source>
+        <translation>openDAQ Studio login</translation>
     </message>
     <message>
         <location filename="../src/ui/user_dialogs.cpp" line="45" />
@@ -1085,8 +1085,8 @@ Press "Take current value" at the first reference point, then again at the secon
     </message>
     <message>
         <location filename="../src/ui/learn_panel.cpp" line="106" />
-        <source>DAQ Studio 的寫法</source>
-        <translation>How DAQ Studio does it</translation>
+        <source>openDAQ Studio 的寫法</source>
+        <translation>How openDAQ Studio does it</translation>
     </message>
     <message>
         <location filename="../src/ui/learn_panel.cpp" line="131" />
@@ -1176,8 +1176,8 @@ Python on this computer has no openDAQ yet. Run: pip install opendaq
     </message>
     <message>
         <location filename="../src/ui/learn_panel.cpp" line="452" />
-        <source>DAQ Studio 正連著這台裝置。如果它同時只允許一個連線（例如 BMX60），請先在裝置清單移除它，再執行範例。</source>
-        <translation>DAQ Studio is connected to this device. If the device allows only one connection at a time (for example the BMX60), remove it from the device list before running the example.</translation>
+        <source>openDAQ Studio 正連著這台裝置。如果它同時只允許一個連線（例如 BMX60），請先在裝置清單移除它，再執行範例。</source>
+        <translation>openDAQ Studio is connected to this device. If the device allows only one connection at a time (for example the BMX60), remove it from the device list before running the example.</translation>
     </message>
     <message>
         <location filename="../src/ui/learn_panel.cpp" line="508" />
@@ -1233,8 +1233,8 @@ How to build it is described in README.md.</translation>
     <name>daq_studio::MainWindow</name>
     <message>
         <location filename="../src/ui/main_window.cpp" line="95" />
-        <source>DAQ Studio %1</source>
-        <translation>DAQ Studio %1</translation>
+        <source>openDAQ Studio %1</source>
+        <translation>openDAQ Studio %1</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="110" />
@@ -1336,8 +1336,8 @@ How to build it is described in README.md.</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="364" />
-        <source>這不是 DAQ Studio 專案檔</source>
-        <translation>This is not a DAQ Studio project file</translation>
+        <source>這不是 openDAQ Studio 專案檔</source>
+        <translation>This is not a openDAQ Studio project file</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="367" />
@@ -1378,8 +1378,8 @@ How to build it is described in README.md.</translation>
     <message>
         <location filename="../src/ui/main_window.cpp" line="434" />
         <location filename="../src/ui/main_window.cpp" line="446" />
-        <source>DAQ Studio 專案 (*.daqproj)</source>
-        <translation>DAQ Studio project (*.daqproj)</translation>
+        <source>openDAQ Studio 專案 (*.daqproj)</source>
+        <translation>openDAQ Studio project (*.daqproj)</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="439" />
@@ -1703,8 +1703,8 @@ How to build it is described in README.md.</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="657" />
-        <source>關於 DAQ Studio(&amp;A)</source>
-        <translation>&amp;About DAQ Studio</translation>
+        <source>關於 openDAQ Studio(&amp;A)</source>
+        <translation>&amp;About openDAQ Studio</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="659" />
@@ -1743,8 +1743,8 @@ How to build it is described in README.md.</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="744" />
-        <source>在畫面任何地方按右鍵，選「說明」，就能看到那個部分的寫法、可以直接執行的 C++ 和 Python 範例，以及 DAQ Studio 自己的原始碼。</source>
-        <translation>Right-click anywhere in the window and choose "Help" to see how that part is written, C++ and Python examples you can run directly, and DAQ Studio's own source code.</translation>
+        <source>在畫面任何地方按右鍵，選「說明」，就能看到那個部分的寫法、可以直接執行的 C++ 和 Python 範例，以及 openDAQ Studio 自己的原始碼。</source>
+        <translation>Right-click anywhere in the window and choose "Help" to see how that part is written, C++ and Python examples you can run directly, and openDAQ Studio's own source code.</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="800" />
@@ -1909,13 +1909,13 @@ How to build it is described in README.md.</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="1137" />
-        <source>關於 DAQ Studio</source>
-        <translation>About DAQ Studio</translation>
+        <source>關於 openDAQ Studio</source>
+        <translation>About openDAQ Studio</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="1138" />
-        <source>&lt;b&gt;DAQ Studio %1&lt;/b&gt;&lt;br&gt;以 openDAQ SDK %2 與 Qt %3 建置的量測軟體。&lt;br&gt;&lt;br&gt;可連線模擬裝置或 openDAQ 網路裝置，即時顯示波形與數值。</source>
-        <translation>&lt;b&gt;DAQ Studio %1&lt;/b&gt;&lt;br&gt;Measurement software built with openDAQ SDK %2 and Qt %3.&lt;br&gt;&lt;br&gt;Connects to simulated devices or openDAQ network devices and shows waveforms and values live.</translation>
+        <source>&lt;b&gt;openDAQ Studio %1&lt;/b&gt;&lt;br&gt;以 openDAQ SDK %2 與 Qt %3 建置的量測軟體。&lt;br&gt;&lt;br&gt;可連線模擬裝置或 openDAQ 網路裝置，即時顯示波形與數值。</source>
+        <translation>&lt;b&gt;openDAQ Studio %1&lt;/b&gt;&lt;br&gt;Measurement software built with openDAQ SDK %2 and Qt %3.&lt;br&gt;&lt;br&gt;Connects to simulated devices or openDAQ network devices and shows waveforms and values live.</translation>
     </message>
     <message>
         <location filename="../src/ui/main_window.cpp" line="1163" />
@@ -2785,8 +2785,8 @@ they become a, b, c…)</translation>
     </message>
     <message>
         <location filename="../src/ui/sequence_panel.cpp" line="250" />
-        <source>不是 DAQ Studio 測試程序檔</source>
-        <translation>Not a DAQ Studio test sequence file</translation>
+        <source>不是 openDAQ Studio 測試程序檔</source>
+        <translation>Not a openDAQ Studio test sequence file</translation>
     </message>
     <message>
         <location filename="../src/ui/sequence_panel.cpp" line="260" />

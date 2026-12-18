@@ -1,4 +1,4 @@
-// Tests of DAQ Studio: buffers, channel settings, acquisition, help content and the main window.
+// Tests of openDAQ Studio: buffers, channel settings, acquisition, help content and the main window.
 // Uses simulated devices only. Set DAQ_STUDIO_SCREENSHOTS to a folder to save pictures of the window.
 
 #include <QApplication>
@@ -596,8 +596,8 @@ private Q_SLOTS:
 int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("DAQ Studio Tests"));
-    QApplication::setOrganizationName(QStringLiteral("DAQ Studio Tests"));
+    QApplication::setApplicationName(QStringLiteral("openDAQ Studio Tests"));
+    QApplication::setOrganizationName(QStringLiteral("openDAQ Studio Tests"));
     // Own settings file: the settings of the user are not touched
     QTemporaryDir settingsFolder;
     QSettings::setDefaultFormat(QSettings::IniFormat);

@@ -11,7 +11,7 @@ source: src/core/channel.h#scaling | 換算公式
 source: src/ui/channel_table_widget.cpp#tare | 歸零
 related: properties, numeric, acquisition
 ---
-通道表的設定只在 DAQ Studio 裡計算，**不會改變裝置本身**：
+通道表的設定只在 openDAQ Studio 裡計算，**不會改變裝置本身**：
 
 `顯示值 = a × 原始值 + b − 歸零值`
 

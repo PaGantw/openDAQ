@@ -1,4 +1,4 @@
-# DAQ Studio
+# openDAQ Studio
 
 以 [openDAQ](https://opendaq.com) SDK 與 Qt 6 開發的桌面量測軟體（目標：類似 Catman 的資料擷取、顯示、記錄與分析），同時也是學習 openDAQ 程式的工具：在畫面上按右鍵，就能看到那個部分怎麼寫。
 
@@ -31,7 +31,7 @@
 |---|---|
 | 說明 | 觀念、API 和常見問題 |
 | 範例 | C++ 與 Python 完整程式。可以改參數、直接執行、複製，或匯出成可以自己編譯的專案 |
-| DAQ Studio 的寫法 | 這個功能在 DAQ Studio 裡的原始碼，編譯時直接從原始檔取出，所以一定和程式一致 |
+| openDAQ Studio 的寫法 | 這個功能在 openDAQ Studio 裡的原始碼，編譯時直接從原始檔取出，所以一定和程式一致 |
 
 執行 Python 範例需要先安裝 Python 與 `pip install opendaq`。C++ 範例會和程式一起編譯，不需要另外準備。
 
@@ -64,7 +64,7 @@
 ```bat
 cmake --preset "x64/msvc-22/daq-studio"
 cmake --build --preset "x64/msvc-22/daq-studio" --parallel
-build\x64\msvc-22\daq-studio\bin\Release\daq_studio.exe --self-test
+build\x64\msvc-22\daq-studio\bin\Release\opendaq_studio.exe --self-test
 ```
 
 - Linux（Ubuntu 24.04）：

@@ -1,6 +1,6 @@
 # openDAQ 範例：%1
 
-由 DAQ Studio 的「說明」匯出。
+由 openDAQ Studio 的「說明」匯出。
 
 ## C++
 

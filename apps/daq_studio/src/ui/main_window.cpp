@@ -100,7 +100,7 @@ QString rateText(double hz)
 MainWindow::MainWindow(const QString& modulePath, QWidget* parent)
     : QMainWindow(parent)
 {
-    setWindowTitle(tr("DAQ Studio %1").arg(QApplication::applicationVersion()));
+    setWindowTitle(tr("openDAQ Studio %1").arg(QApplication::applicationVersion()));
     resize(1440, 900);
     setDockOptions(AnimatedDocks | AllowTabbedDocks | AllowNestedDocks);
 
@@ -466,7 +466,7 @@ QString MainWindow::loadProjectFile(const QString& path)
     QJsonParseError parseError;
     const auto doc = QJsonDocument::fromJson(file.readAll(), &parseError);
     if (doc.isNull() || doc.object()[QStringLiteral("format")].toString() != QLatin1String("daq-studio-project"))
-        return tr("這不是 DAQ Studio 專案檔");
+        return tr("這不是 openDAQ Studio 專案檔");
     const auto root = doc.object();
     if (!session_)
         return tr("openDAQ 尚未初始化");
@@ -539,7 +539,7 @@ QString MainWindow::loadProjectFile(const QString& path)
 
 void MainWindow::saveProject()
 {
-    const QString path = QFileDialog::getSaveFileName(this, tr("儲存專案"), QStringLiteral("project.daqproj"), tr("DAQ Studio 專案 (*.daqproj)"));
+    const QString path = QFileDialog::getSaveFileName(this, tr("儲存專案"), QStringLiteral("project.daqproj"), tr("openDAQ Studio 專案 (*.daqproj)"));
     if (path.isEmpty())
         return;
     const QString error = saveProjectFile(path);
@@ -551,7 +551,7 @@ void MainWindow::saveProject()
 
 void MainWindow::openProject()
 {
-    const QString path = QFileDialog::getOpenFileName(this, tr("開啟專案"), QString(), tr("DAQ Studio 專案 (*.daqproj)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("開啟專案"), QString(), tr("openDAQ Studio 專案 (*.daqproj)"));
     if (path.isEmpty())
         return;
     const QString error = loadProjectFile(path);
@@ -754,7 +754,7 @@ void MainWindow::createActions()
                     [this, code]
                     {
                         QSettings().setValue(QStringLiteral("language"), code);
-                        QMessageBox::information(this, QStringLiteral("Language / 語言"), QStringLiteral("Restart DAQ Studio to apply the language.\n請重新啟動 DAQ Studio 套用語言。"));
+                        QMessageBox::information(this, QStringLiteral("Language / 語言"), QStringLiteral("Restart openDAQ Studio to apply the language.\n請重新啟動 openDAQ Studio 套用語言。"));
                     });
         }
     }
@@ -785,7 +785,7 @@ void MainWindow::createActions()
     helpMenu->addAction(tr("使用手冊（含影片）"), this, [this] { openManual(QStringLiteral("html")); });
     helpMenu->addAction(tr("使用手冊（PDF，可列印）"), this, [this] { openManual(QStringLiteral("pdf")); });
     helpMenu->addSeparator();
-    helpMenu->addAction(tr("關於 DAQ Studio(&A)"), this, &MainWindow::showAbout);
+    helpMenu->addAction(tr("關於 openDAQ Studio(&A)"), this, &MainWindow::showAbout);
 
     auto* toolbar = addToolBar(tr("主工具列"));
     toolbar->setObjectName(QStringLiteral("mainToolbar"));
@@ -872,7 +872,7 @@ QWidget* MainWindow::createWelcomePage()
     auto* learnHeading = new QLabel(tr("想學 openDAQ 程式怎麼寫？"), card);
     learnHeading->setProperty("cardTitle", true);
     layout->addWidget(learnHeading);
-    auto* learnText = new QLabel(tr("在畫面任何地方按右鍵，選「說明」，就能看到那個部分的寫法、可以直接執行的 C++ 和 Python 範例，以及 DAQ Studio 自己的原始碼。"), card);
+    auto* learnText = new QLabel(tr("在畫面任何地方按右鍵，選「說明」，就能看到那個部分的寫法、可以直接執行的 C++ 和 Python 範例，以及 openDAQ Studio 自己的原始碼。"), card);
     learnText->setWordWrap(true);
     layout->addWidget(learnText);
     auto* links = new QGridLayout();
@@ -1285,7 +1285,7 @@ void MainWindow::openManual(const QString& extension)
     const QDir folder(QCoreApplication::applicationDirPath() + QStringLiteral("/manual"));
     for (const auto& language : languages)
     {
-        const QString path = folder.filePath(QStringLiteral("DAQ_Studio_Manual_%1.%2").arg(language, extension));
+        const QString path = folder.filePath(QStringLiteral("openDAQ_Studio_Manual_%1.%2").arg(language, extension));
         if (!QFile::exists(path))
             continue;
         if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
@@ -1298,10 +1298,10 @@ void MainWindow::openManual(const QString& extension)
 void MainWindow::showAbout()
 {
     QDialog dlg(this);
-    dlg.setWindowTitle(tr("關於 DAQ Studio"));
+    dlg.setWindowTitle(tr("關於 openDAQ Studio"));
     auto* layout = new QVBoxLayout(&dlg);
     layout->addWidget(new LogoStrip(48, &dlg), 0, Qt::AlignHCenter);
-    auto* text = new QLabel(tr("<b>DAQ Studio %1</b><br>以 openDAQ SDK %2 與 Qt %3 建置的量測軟體。<br><br>"
+    auto* text = new QLabel(tr("<b>openDAQ Studio %1</b><br>以 openDAQ SDK %2 與 Qt %3 建置的量測軟體。<br><br>"
                                "可連線模擬裝置或 openDAQ 網路裝置，即時顯示波形與數值。")
                                 .arg(QApplication::applicationVersion(), DaqSession::sdkVersion(), QString::fromLatin1(qVersion())),
                             &dlg);

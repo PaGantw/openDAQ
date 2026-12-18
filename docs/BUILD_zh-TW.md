@@ -1,6 +1,6 @@
-# DAQ Studio Windows 建置教學（從零開始）
+# openDAQ Studio Windows 建置教學（從零開始）
 
-這份教學帶你在一台全新的 Windows 10/11（64 位元）電腦上，把 **openDAQ SDK** 與 **DAQ Studio** 桌面程式一起編譯出來並執行。
+這份教學帶你在一台全新的 Windows 10/11（64 位元）電腦上，把 **openDAQ SDK** 與 **openDAQ Studio** 桌面程式一起編譯出來並執行。
 全部照順序做即可，每一步都有「怎麼確認成功」。
 
 > 預計時間：安裝工具約 1 小時（大多是下載），第一次編譯約 20–60 分鐘（視電腦而定），之後修改程式再編譯只要幾十秒。
@@ -18,7 +18,7 @@
 6. [下載（clone）原始碼](#6-下載clone原始碼)
 7. [設定（Configure）專案](#7-設定configure專案)
 8. [編譯（Build）](#8-編譯build)
-9. [執行 DAQ Studio 並用模擬裝置測試](#9-執行-daq-studio-並用模擬裝置測試)
+9. [執行 openDAQ Studio 並用模擬裝置測試](#9-執行-daq-studio-並用模擬裝置測試)
 10. [（選用）用 Visual Studio 開發與除錯](#10-選用用-visual-studio-開發與除錯)
 11. [之後如何更新程式碼並重新編譯](#11-之後如何更新程式碼並重新編譯)
 12. [常見錯誤與解法](#12-常見錯誤與解法)
@@ -27,7 +27,7 @@
 
 ## 1. 安裝 Visual Studio 2022（C++ 編譯器）
 
-openDAQ 與 DAQ Studio 都是 C++ 程式，需要微軟的 C++ 編譯器（MSVC）。免費的 Community 版即可。
+openDAQ 與 openDAQ Studio 都是 C++ 程式，需要微軟的 C++ 編譯器（MSVC）。免費的 Community 版即可。
 
 1. 開啟 <https://visualstudio.microsoft.com/zh-hant/vs/older-downloads/>（或搜尋「Visual Studio 2022 Community 下載」），下載 **Visual Studio 2022 Community**。
 2. 執行安裝程式，在「**工作負載**」頁面勾選：
@@ -87,7 +87,7 @@ cmake --version
 
 ## 4. 安裝 Qt 6（免費開源版）
 
-DAQ Studio 的視窗介面使用 Qt 6。開源版（LGPL）免費。
+openDAQ Studio 的視窗介面使用 Qt 6。開源版（LGPL）免費。
 
 ### 4-1. 註冊 Qt 帳號
 
@@ -113,7 +113,7 @@ Qt 線上安裝程式**必須登入 Qt 帳號**才能使用。
 2. 只需要勾選：
    - ✅ **MSVC 2022 64-bit**　← 一定要勾這個，**不要**只勾 MinGW 或 ARM64
 3. 其他子項目（Sources、Qt Debug Information Files、Android、WebAssembly、Qt Charts 等）**都不需要勾**，可以省下大量空間與下載時間。
-   - DAQ Studio 的繪圖會使用 Qwt 函式庫（由我們的專案自動處理），不需要 Qt Charts。
+   - openDAQ Studio 的繪圖會使用 Qwt 函式庫（由我們的專案自動處理），不需要 Qt Charts。
 4. 展開 **Developer and Designer Tools**：
    - Qt Creator 會被自動勾選，可以保留（選用）。
    - 其他項目（例如 MinGW、CMake、Ninja）**不需要**，我們用前面安裝的 Visual Studio 和 CMake。
@@ -186,7 +186,7 @@ cd openDAQ
 
 （PowerShell 請把 `cd /d D:\` 改成 `cd D:\`。執行完會產生 `D:\openDAQ` 資料夾。）
 
-> 如果 DAQ Studio 的程式還在 Pull Request 分支、尚未合併到 `main`，請先切換到該分支，例如：
+> 如果 openDAQ Studio 的程式還在 Pull Request 分支、尚未合併到 `main`，請先切換到該分支，例如：
 >
 > ```bat
 > git checkout claude/project-thread-uc2gf8
@@ -202,7 +202,7 @@ cd openDAQ
 
 我們已經準備好 CMake preset（預設組態）**`x64/msvc-22/daq-studio`**，會自動：
 
-- 只編譯 DAQ Studio 需要的 openDAQ 部分（核心、模擬裝置模組、參考功能區塊模組、原生串流用戶端模組）
+- 只編譯 openDAQ Studio 需要的 openDAQ 部分（核心、模擬裝置模組、參考功能區塊模組、原生串流用戶端模組）
 - 關閉單元測試與各語言綁定（Python / C# 等），大幅縮短編譯時間
 - 使用 Release 組態
 
@@ -220,7 +220,7 @@ cmake --preset "x64/msvc-22/daq-studio" "-DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/msvc20
 **確認成功：** 輸出中出現
 
 ```
--- [openDAQ] DAQ Studio 0.1.0: using Qt 6.12.1 from D:/Qt/6.12.1/msvc2022_64/lib/cmake/Qt6
+-- [openDAQ] openDAQ Studio 1.0.0: using Qt 6.12.1 from D:/Qt/6.12.1/msvc2022_64/lib/cmake/Qt6
 ...
 -- Configuring done
 -- Generating done
@@ -235,13 +235,13 @@ cmake --preset "x64/msvc-22/daq-studio" "-DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/msvc20
 cmake --build --preset "x64/msvc-22/daq-studio" --parallel
 ```
 
-- 這會編譯 openDAQ 核心與 DAQ Studio，第一次較久（20–60 分鐘），期間 CPU 滿載是正常的。
+- 這會編譯 openDAQ 核心與 openDAQ Studio，第一次較久（20–60 分鐘），期間 CPU 滿載是正常的。
 - 編譯最後會自動執行 Qt 的 `windeployqt`，把 Qt 的 DLL 複製到程式旁邊。
 
 **確認成功：** 最後沒有 `error` 字樣，並且存在以下檔案：
 
 ```
-D:\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\daq_studio.exe
+D:\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\opendaq_studio.exe
 D:\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\Qt6Widgets.dll
 D:\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\ref_device_module-64-3.module.dll
 ```
@@ -250,19 +250,19 @@ D:\openDAQ\build\x64\msvc-22\daq-studio\bin\Release\ref_device_module-64-3.modul
 
 ---
 
-## 9. 執行 DAQ Studio 並用模擬裝置測試
+## 9. 執行 openDAQ Studio 並用模擬裝置測試
 
 ### 9-1. 命令列自我測試（不開視窗）
 
 ```bat
 cd /d D:\openDAQ\build\x64\msvc-22\daq-studio\bin\Release
-daq_studio.exe --self-test
+opendaq_studio.exe --self-test
 ```
 
 應該看到類似：
 
 ```
-DAQ Studio 0.1.0 self-test
+openDAQ Studio 1.0.0 self-test
 openDAQ SDK 3.41.0
 Module path: D:/openDAQ/build/x64/msvc-22/daq-studio/bin/Release
 Device: RefDev0 [daqref://device0]
@@ -282,17 +282,17 @@ SELF-TEST PASSED
 
 ### 9-2. 開啟視窗
 
-直接雙擊 `daq_studio.exe`，或在命令列輸入 `daq_studio.exe`。
-（也可以用 `daq_studio.exe --connect daqref://device0` 讓程式一開啟就連線模擬裝置。）
+直接雙擊 `opendaq_studio.exe`，或在命令列輸入 `opendaq_studio.exe`。
+（也可以用 `opendaq_studio.exe --connect daqref://device0` 讓程式一開啟就連線模擬裝置。）
 
-![DAQ Studio 畫面](../apps/daq_studio/docs/screenshot_live.png)
+![openDAQ Studio 畫面](../apps/daq_studio/docs/screenshot_live.png)
 
 1. 按工具列的「**模擬裝置**」→ 左側「裝置與通道」會出現 `RefDev0`，展開可看到通道 `RefCh0`、`RefCh1` 與其訊號 `AI0`、`AI1`（以及時間軸訊號）。
 2. 點選任一裝置/通道/訊號，中間會顯示它的屬性（型號、序號、單位、資料型別等）。
 3. 按「**新增裝置…**」會掃描可用裝置（模擬裝置＋區域網路上的 openDAQ 裝置），也可以手動輸入連線字串，例如 `daq.nd://192.168.1.10`。
 4. 下方「訊息紀錄」會顯示每一步的結果與錯誤訊息。
 
-> 第一次開啟「新增裝置」時，Windows 防火牆可能詢問是否允許 `daq_studio.exe` 存取網路。若要搜尋區域網路上的實體裝置，請允許「私人網路」。
+> 第一次開啟「新增裝置」時，Windows 防火牆可能詢問是否允許 `opendaq_studio.exe` 存取網路。若要搜尋區域網路上的實體裝置，請允許「私人網路」。
 
 ---
 
@@ -305,7 +305,7 @@ SELF-TEST PASSED
 3. 在「方案總管」找到 `apps` → `daq_studio`，按右鍵 →「**設定為起始專案**」。
 4. 按 **F5** 即可編譯並以除錯模式執行。
 
-> 也可以用 VS 的「開啟資料夾」直接開 `D:\openDAQ`，在上方的組態下拉選單選 `[MSVC 22] DAQ Studio - x64`。
+> 也可以用 VS 的「開啟資料夾」直接開 `D:\openDAQ`，在上方的組態下拉選單選 `[MSVC 22] openDAQ Studio - x64`。
 
 ---
 
@@ -317,7 +317,7 @@ git pull
 cmake --build --preset "x64/msvc-22/daq-studio" --parallel
 ```
 
-只修改 DAQ Studio 時，重新編譯通常只要幾十秒。若新增了 CMake 設定或 preset，先再執行一次第 7 步的 `cmake --preset ...`。
+只修改 openDAQ Studio 時，重新編譯通常只要幾十秒。若新增了 CMake 設定或 preset，先再執行一次第 7 步的 `cmake --preset ...`。
 
 ---
 
@@ -327,21 +327,21 @@ cmake --build --preset "x64/msvc-22/daq-studio" --parallel
 |---|---|---|
 | `'cmake' 不是內部或外部命令` | CMake 沒加入 PATH，或視窗在安裝前就開著 | 重開命令提示字元；仍不行就重裝 CMake 並勾選「Add CMake to the system PATH」 |
 | `'git' 不是內部或外部命令` | 同上 | 重開命令提示字元，或重裝 Git |
-| `DAQ Studio needs Qt 6 (Widgets), but CMake could not find it.` | CMake 找不到 Qt | 確認第 5 步的 `CMAKE_PREFIX_PATH` 指向 `...\msvc2022_64`（不是 `D:\Qt` 或 `D:\Qt\6.12.1`）；重開視窗；然後**刪除** `build\x64\msvc-22\daq-studio` 資料夾再重跑第 7 步 |
+| `openDAQ Studio needs Qt 6 (Widgets), but CMake could not find it.` | CMake 找不到 Qt | 確認第 5 步的 `CMAKE_PREFIX_PATH` 指向 `...\msvc2022_64`（不是 `D:\Qt` 或 `D:\Qt\6.12.1`）；重開視窗；然後**刪除** `build\x64\msvc-22\daq-studio` 資料夾再重跑第 7 步 |
 | `Could not find a configuration file for package "Qt6"` 且提到 `mingw` 或 `arm64` | 安裝 Qt 時沒勾 **MSVC 2022 64-bit** | 開「Qt Maintenance Tool」（`D:\Qt\MaintenanceTool.exe`）→ Add or remove components → 補勾 MSVC 2022 64-bit |
 | `Generator Visual Studio 17 2022 could not find any instance of Visual Studio` | 沒安裝 VS 2022 或沒勾「使用 C++ 的桌面開發」 | 開「Visual Studio Installer」→ 修改 → 勾選該工作負載 |
-| `No such preset in ...: "x64/msvc-22/daq-studio"` | 不在 `D:\openDAQ` 執行，或還沒切到含 DAQ Studio 的分支 | `cd /d D:\openDAQ`；執行第 6 步的 `git checkout` |
+| `No such preset in ...: "x64/msvc-22/daq-studio"` | 不在 `D:\openDAQ` 執行，或還沒切到含 openDAQ Studio 的分支 | `cd /d D:\openDAQ`；執行第 6 步的 `git checkout` |
 | `CMake 3.24 or higher is required` | CMake 太舊（可能用到了舊版） | 安裝最新 CMake，並用 `where cmake` 確認第一個出現的是新安裝的那個 |
 | 下載第三方函式庫失敗（`Failed to clone` / `download ... failed`） | 網路、公司防火牆或 Proxy 阻擋 GitHub | 確認可開啟 github.com；公司網路需設定 `HTTPS_PROXY`；刪除 `build` 資料夾後重試 |
 | `Problem with archive_write_header(): Invalid empty pathname` / `Extract of ... boost-1.82.0.tar.xz failed` | 部分 CMake 3.31.x 內建的解壓功能無法處理 Boost 壓縮檔 | 改裝最新版 CMake 4.x，刪除 `build` 資料夾後重跑第 7 步；或用 Git 的 tar 手動解壓後指定來源：在 `D:\` 執行 `& (Join-Path (Split-Path (Split-Path (Get-Command git).Source)) "usr\bin\tar.exe") -xJf openDAQ/build/x64/msvc-22/daq-studio/__external/src/boost-1.82.0.tar.xz`，再執行 `cmake --preset "x64/msvc-22/daq-studio" -DFETCHCONTENT_SOURCE_DIR_BOOST=D:/boost-1.82.0` |
 | `fatal error C1083: Cannot open include file` 且路徑很長，或 `Filename too long` | 路徑超過 Windows 260 字元上限 | 把原始碼放在 `D:\openDAQ` 這種短路徑；執行 `git config --global core.longpaths true`；必要時以系統管理員身分在 PowerShell 執行 `New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force` 後重開機 |
 | `fatal error C1060: compiler is out of heap space` 或編譯中電腦極慢 | 平行編譯太多、記憶體不足 | 把 `--parallel` 改成 `--parallel 2` |
-| 執行 `daq_studio.exe` 時說找不到 `Qt6Core.dll` / `Qt6Widgets.dll` | windeployqt 沒執行成功 | 在命令列執行 `D:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe daq_studio.exe`（在 `bin\Release` 內） |
+| 執行 `opendaq_studio.exe` 時說找不到 `Qt6Core.dll` / `Qt6Widgets.dll` | windeployqt 沒執行成功 | 在命令列執行 `D:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe opendaq_studio.exe`（在 `bin\Release` 內） |
 | 執行時說找不到 `qwindows.dll` 或「This application failed to start because no Qt platform plugin could be initialized」 | 同上（缺 `platforms\qwindows.dll`） | 同上，執行 windeployqt |
 | `SELF-TEST FAILED` 且訊息提到 `daqref` / `not found` / `NotFound` | 模擬裝置模組沒有編譯出來，或不在 exe 旁邊 | 確認 `bin\Release\` 內有 `ref_device_module-64-3.module.dll`；重跑第 8 步 |
-| 「新增裝置」掃描很久或看不到網路上的實體裝置 | 防火牆擋住 mDNS（UDP 5353），或裝置不在同一網段 | 允許 `daq_studio.exe` 通過防火牆（私人網路）；或直接手動輸入裝置 IP，例如 `daq.nd://192.168.1.10` |
+| 「新增裝置」掃描很久或看不到網路上的實體裝置 | 防火牆擋住 mDNS（UDP 5353），或裝置不在同一網段 | 允許 `opendaq_studio.exe` 通過防火牆（私人網路）；或直接手動輸入裝置 IP，例如 `daq.nd://192.168.1.10` |
 | 編譯時出現 `無法開啟包含檔案: 'nlohmann/json.hpp'` | 舊的 build 資料夾第一次啟用 WebSocket 串流時，產生的專案檔不完整 | 再執行一次 `cmake --preset "x64/msvc-22/daq-studio"`（參數同前），然後重新編譯 |
-| 連線 `daq.lt://…`（例如 BMX60）出現 `No loaded openDAQ module supports` 或 `Failed to create device` | 缺少 `ws_stream_cl_module-*.module.dll`，或 port 不對（BMX60 使用 port 80） | 更新原始碼後重新 configure 與編譯；連線字串寫成 `daq.lt://<裝置 IP>:80/stream`；仍失敗時執行 `daq_studio.exe --diagnose <連線字串>` |
+| 連線 `daq.lt://…`（例如 BMX60）出現 `No loaded openDAQ module supports` 或 `Failed to create device` | 缺少 `ws_stream_cl_module-*.module.dll`，或 port 不對（BMX60 使用 port 80） | 更新原始碼後重新 configure 與編譯；連線字串寫成 `daq.lt://<裝置 IP>:80/stream`；仍失敗時執行 `opendaq_studio.exe --diagnose <連線字串>` |
 | `--self-test` 在命令列沒有印出任何文字 | 在 PowerShell ISE 或某些終端中，GUI 程式無法附加主控台 | 改用一般的「命令提示字元」(cmd) 或 Windows Terminal；或用第 9-1 步的 `ctest` 指令 |
 
 若遇到表格以外的錯誤，請把**第一個** `error` 出現處前後約 30 行的訊息複製下來回報，會比較容易判斷。

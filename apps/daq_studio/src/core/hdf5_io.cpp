@@ -284,7 +284,7 @@ QString readHdf5Recording(const QString& path, std::vector<LoadedChannel>& chann
     if (root < 0)
     {
         H5Fclose(file);
-        return QObject::tr("不是 DAQ Studio 的 HDF5 錄製檔（找不到 /channels）");
+        return QObject::tr("不是 openDAQ Studio 的 HDF5 錄製檔（找不到 /channels）");
     }
     H5G_info_t info;
     H5Gget_info(root, &info);

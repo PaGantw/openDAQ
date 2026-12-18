@@ -138,7 +138,7 @@ int main(int argc, char** argv)
     QApplication app(argc, argv);
     QApplication::setOrganizationName(QStringLiteral("manual"));
     QApplication::setApplicationName(QStringLiteral("manual"));
-    QApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+    QApplication::setApplicationVersion(QStringLiteral("1.0.0"));
     QTranslator translator;
     if (argc > 3 && QString::fromLocal8Bit(argv[3]).startsWith(QLatin1String("en")))
     {
@@ -274,7 +274,7 @@ int main(int argc, char** argv)
     // sample PDF report (for the manual)
     {
         ReportData data;
-        data.title = QStringLiteral("DAQ Studio 範例報表");
+        data.title = QStringLiteral("openDAQ Studio 範例報表");
         data.operatorName = QStringLiteral("tech");
         data.alarmLines << QStringLiteral("AI0：超過上限 3 次（最大 5.01 V）、低於下限 2 次（最小 -5.02 V）");
         data.hasSequence = true;

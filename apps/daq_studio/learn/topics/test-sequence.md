@@ -15,7 +15,7 @@ related: recording, alarms, channel-table
 | 檢查平均值 | 指定秒數內，平均值要在上下限之內 |
 | 錄製 | 錄製指定秒數，用錄製面板目前的設定 |
 
-## 在 DAQ Studio 裡
+## 在 openDAQ Studio 裡
 
 「測試程序」分頁可以新增、刪除、上移步驟，也能存成 `.daqseq` 檔再載入。按「執行」後，每一步會顯示通過或失敗與量到的數值。結果會一併寫進 PDF 報表。
 

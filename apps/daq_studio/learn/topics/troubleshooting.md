@@ -11,7 +11,7 @@ related: add-device, data-gaps, develop-module
 2. **網路通不通？** 先用 `ping` 測試裝置的 IP。
 3. **port 對不對？** BMX60 用 80，不是 7414。
 4. **有沒有其他程式連著？** BMX60 同時只接受一個串流連線。
-5. **有連上但沒有訊號？** 關掉其他 DAQ Studio 視窗再試一次。
+5. **有連上但沒有訊號？** 關掉其他 openDAQ Studio 視窗再試一次。
 
 ## 除錯模式
 

@@ -1,10 +1,10 @@
 <#
- Packs a Release build of DAQ Studio for customers: a folder and a zip that run without installing anything
+ Packs a Release build of openDAQ Studio for customers: a folder and a zip that run without installing anything
  (Qt and openDAQ modules included), and - when Inno Setup 6 is installed - a Setup .exe.
 
  Usage (PowerShell, from the openDAQ folder, after building the Release configuration):
    apps\daq_studio\packaging\windows\package.ps1 -BuildDir build\x64\msvc-22\daq-studio
- Result: <BuildDir>\dist\DAQ-Studio-<version>\, DAQ-Studio-<version>-win64.zip and DAQ-Studio-<version>-setup.exe
+ Result: <BuildDir>\dist\openDAQ-Studio-<version>\, openDAQ-Studio-<version>-win64.zip and openDAQ-Studio-<version>-setup.exe
 #>
 param(
     [string]$BuildDir = "build\x64\msvc-22\daq-studio",
@@ -15,11 +15,11 @@ $ErrorActionPreference = "Stop"
 
 $buildDir = (Resolve-Path $BuildDir).Path
 $binDir = Join-Path $buildDir "bin\Release"
-if (-not (Test-Path (Join-Path $binDir "daq_studio.exe"))) {
+if (-not (Test-Path (Join-Path $binDir "opendaq_studio.exe"))) {
     $binDir = Join-Path $buildDir "bin"
 }
-if (-not (Test-Path (Join-Path $binDir "daq_studio.exe"))) {
-    throw "daq_studio.exe not found in $buildDir - build the Release configuration first."
+if (-not (Test-Path (Join-Path $binDir "opendaq_studio.exe"))) {
+    throw "opendaq_studio.exe not found in $buildDir - build the Release configuration first."
 }
 
 if (-not $Version) {
@@ -44,21 +44,21 @@ if (-not $deploy -or -not (Test-Path $deploy)) {
     throw "windeployqt.exe not found. Pass -QtBin D:\Qt\6.12.1\msvc2022_64\bin"
 }
 
-$name = "DAQ-Studio-$Version"
+$name = "openDAQ-Studio-$Version"
 $dist = Join-Path $buildDir "dist"
 $stage = Join-Path $dist $name
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage | Out-Null
 
 # the program, its libraries, the openDAQ modules and the programs that the help panel starts
-Copy-Item (Join-Path $binDir "daq_studio.exe") $stage
+Copy-Item (Join-Path $binDir "opendaq_studio.exe") $stage
 Get-ChildItem $binDir -Filter *.dll | ForEach-Object { Copy-Item $_.FullName $stage }
 Get-ChildItem $binDir -Filter "example_*.exe" | ForEach-Object { Copy-Item $_.FullName $stage }
 
 $translations = Join-Path $binDir "translations"
 if (Test-Path $translations) { Copy-Item $translations (Join-Path $stage "translations") -Recurse }
 
-& $deploy --release --no-translations --no-system-d3d-compiler --no-opengl-sw (Join-Path $stage "daq_studio.exe")
+& $deploy --release --no-translations --no-system-d3d-compiler --no-opengl-sw (Join-Path $stage "opendaq_studio.exe")
 if ($LASTEXITCODE -ne 0) { throw "windeployqt failed" }
 
 # The Microsoft Visual C++ runtime goes next to the program (app-local deployment), so that a customer PC that never
@@ -99,11 +99,11 @@ $manual = Join-Path $stage "manual"
 New-Item -ItemType Directory -Path $manual | Out-Null
 Get-ChildItem (Join-Path $appDir "docs\manual\dist") -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName $manual }
 foreach ($file in @("zh-TW.html", "zh-TW.pdf", "en.html", "en.pdf")) {
-    if (-not (Test-Path (Join-Path $manual "DAQ_Studio_Manual_$file"))) { Write-Warning "DAQ_Studio_Manual_$file is missing: the package has no such manual." }
+    if (-not (Test-Path (Join-Path $manual "openDAQ_Studio_Manual_$file"))) { Write-Warning "openDAQ_Studio_Manual_$file is missing: the package has no such manual." }
 }
 
 # a quick check that the packed program starts and finds its modules
-$selfTest = & (Join-Path $stage "daq_studio.exe") --self-test 2>&1 | Out-String
+$selfTest = & (Join-Path $stage "opendaq_studio.exe") --self-test 2>&1 | Out-String
 Write-Host $selfTest
 if ($LASTEXITCODE -ne 0) { Write-Warning "self-test of the packed program returned $LASTEXITCODE" }
 

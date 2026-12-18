@@ -18,7 +18,7 @@
 #pragma once
 
 // LearnLibrary: the "how is this programmed?" help content.
-// Topics (learn/topics/*.md), example programs (learn/examples) and the DAQ Studio source files they refer to are
+// Topics (learn/topics/*.md), example programs (learn/examples) and the openDAQ Studio source files they refer to are
 // compiled into the program as Qt resources, so the code shown to the user is always the code that was built.
 
 #include <QHash>

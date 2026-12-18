@@ -247,7 +247,7 @@ QString SequencePanel::loadFromFile(const QString& path)
         return tr("無法開啟檔案：%1").arg(path);
     const auto doc = QJsonDocument::fromJson(f.readAll());
     if (!doc.isObject() || doc.object()[QStringLiteral("format")].toString() != QLatin1String("daq-studio-sequence"))
-        return tr("不是 DAQ Studio 測試程序檔");
+        return tr("不是 openDAQ Studio 測試程序檔");
     std::vector<SequenceStep> steps;
     for (const auto& v : doc.object()[QStringLiteral("steps")].toArray())
         steps.push_back(SequenceStep::fromJson(v.toObject()));

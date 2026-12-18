@@ -4,7 +4,7 @@ source: src/ui/playback_page.cpp#PlaybackPage::rows | 算出游標之間的統�
 source: src/core/file_reader.cpp | 依副檔名讀 CSV、TDMS 或 HDF5
 related: recording, plot, data-gaps
 ---
-「檔案 → 開啟錄製檔」可以重看 DAQ Studio 錄下來的 `.csv`、`.tdms`、`.h5` 檔。
+「檔案 → 開啟錄製檔」可以重看 openDAQ Studio 錄下來的 `.csv`、`.tdms`、`.h5` 檔。
 
 ## 操作
 

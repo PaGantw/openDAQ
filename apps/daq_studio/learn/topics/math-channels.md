@@ -11,7 +11,7 @@ related: acquisition, plot, channel-table
 ---
 數學通道是用其他通道算出來的新通道，例如 `a*2+b`，或對訊號做低通、高通、帶通、移動平均、積分、微分。算出來的通道和一般通道一樣：可以畫圖、錄製、設警報。
 
-## 在 DAQ Studio 裡
+## 在 openDAQ Studio 裡
 
 「分析 → 新增數學通道」，選輸入通道（依序對應變數 a、b、c…），輸入公式，再選要不要加濾波器。
 
@@ -21,4 +21,4 @@ related: acquisition, plot, channel-table
 
 ## 在自己的程式裡
 
-openDAQ 有現成的函式區塊（Function Block）可以做統計、濾波等運算，把輸入訊號接上去就會得到新的輸出訊號。範例展示了怎麼讀區塊的輸出。DAQ Studio 自己的數學通道是在讀到資料之後才計算，所以不需要裝置支援。
+openDAQ 有現成的函式區塊（Function Block）可以做統計、濾波等運算，把輸入訊號接上去就會得到新的輸出訊號。範例展示了怎麼讀區塊的輸出。openDAQ Studio 自己的數學通道是在讀到資料之後才計算，所以不需要裝置支援。
