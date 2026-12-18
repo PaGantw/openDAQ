@@ -1,0 +1,22 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "windows-x64",
+            "displayName": "openDAQ Studio (x64, Debug)",
+            "description": "Used by Visual Studio 'Open Folder'. Qt is found under C:\\Qt or from the environment variable QT_DIR.",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build-ninja",
+            "architecture": { "value": "x64", "strategy": "external" },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_CXX_COMPILER": "cl.exe",
+                "CMAKE_C_COMPILER": "cl.exe"
+            },
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+        }
+    ],
+    "buildPresets": [
+        { "name": "windows-x64", "configurePreset": "windows-x64", "targets": [ "daq_studio" ] }
+    ]
+}

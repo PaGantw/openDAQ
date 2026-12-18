@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>openDAQ Studio Source Code: Setup and Operation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<h1>openDAQ Studio Source Code: Setup and Operation</h1>
+<p class="subtitle">Open, build, run and step through the source code of openDAQ Studio 1.0.0 in Visual Studio</p>
+<hr class="rule">
+
+<p>openDAQ Studio is a measurement application written with the openDAQ SDK and Qt 6. This source package contains the complete
+source code of the application and a prebuilt openDAQ SDK, so only the application itself is compiled (3 to 5 minutes); there is no
+need to build the SDK. After the steps below you can press Start in Visual Studio to run openDAQ Studio, and use breakpoints to see how
+every feature calls openDAQ.</p>
+<p class="subtitle">The Visual Studio screenshots show the Traditional Chinese edition; menu and button names are given in English in the text.</p>
+
+<table>
+<tr><th style="width:28%">Required software</th><th>Notes</th></tr>
+<tr><td>Windows 10 or 11 (64-bit)</td><td>About 10 GB of disk space (Visual Studio, Qt and build files)</td></tr>
+<tr><td>Visual Studio 2022 or 2026</td><td>The free Community edition is enough; select "Desktop development with C++"</td></tr>
+<tr><td>Qt 6.5 or newer (MSVC 64-bit)</td><td>This guide uses Qt 6.8.3, component "MSVC 2022 64-bit"</td></tr>
+</table>
+
+<h2>1. Unzip the openDAQ Studio source package</h2>
+<p>Unzip <code>openDAQ-Studio-1.0.0-source.zip</code> to a path without spaces or non-ASCII characters, for example <code>C:\openDAQ-Studio-1.0.0-source</code>:</p>
+<figure><img src="img/01_folder.png"><figcaption>Contents of the source package</figcaption></figure>
+<table>
+<tr><th style="width:30%">File / folder</th><th>Contents</th></tr>
+<tr><td><code>generate_vs_solution.bat</code></td><td>Double-click to create the Visual Studio solution and open it (step 4)</td></tr>
+<tr><td><code>app\src\core</code></td><td>Measurement core: connection, acquisition, buffers, recording, alarms, math channels (no UI)</td></tr>
+<tr><td><code>app\src\ui</code></td><td>Main window, panels, plots (Qt Widgets)</td></tr>
+<tr><td><code>app\learn\examples</code></td><td>10 stand-alone C++ and Python examples</td></tr>
+<tr><td><code>app\tests</code></td><td>Automated tests (with simulated devices)</td></tr>
+<tr><td><code>sdk\opendaq</code>, <code>sdk\hdf5</code></td><td>Prebuilt openDAQ SDK 3.41 and HDF5; do not change</td></tr>
+<tr><td><code>CMakeLists.txt</code></td><td>Project definition (CMake); the Visual Studio solution is generated from it</td></tr>
+<tr><td><code>docs</code></td><td>This guide and the "Code Tour" (Traditional Chinese and English PDF)</td></tr>
+</table>
+
+<h2>2. Download and install Visual Studio</h2>
+<ol>
+<li>Open <code>https://visualstudio.microsoft.com/downloads/</code> and download <b>Visual Studio Community</b> (2022 or 2026).</li>
+<li>Run the installer and select the workload <b>Desktop development with C++</b>. Under "Installation details" make sure
+<b>MSVC build tools (x64/x86)</b>, <b>Windows 11 SDK</b> and <b>C++ CMake tools for Windows</b> are selected (they are by default).</li>
+<li>Click "Install" and wait until it finishes (20 to 40 minutes depending on the network).</li>
+</ol>
+<div class="note">If Visual Studio is already installed, open the "Visual Studio Installer", click "Modify" and check the items above.</div>
+
+<h2>3. Install Qt 6</h2>
+<h3>Option A: the official Qt installer</h3>
+<ol>
+<li>Download the Qt Online Installer from <code>https://www.qt.io/download-qt-installer-oss</code> (a free Qt account is required).</li>
+<li>Choose "Custom installation", expand <b>Qt</b> <span class="arrow">→</span> <b>Qt 6.8.3</b> (or a newer 6.x) and select only <b>MSVC 2022 64-bit</b>.</li>
+<li>Keep the installation folder <code>C:\Qt</code>; afterwards the folder <code>C:\Qt\6.8.3\msvc2022_64</code> exists.</li>
+</ol>
+<h3>Option B: command line (no Qt account, Python required)</h3>
+<pre>pip install aqtinstall
+python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir C:\Qt</pre>
+<div class="tip">The script in step 4 finds Qt automatically under <code>C:\Qt</code>, <code>D:\Qt</code> or <code>Qt</code> in your user folder. For other locations see step 4.</div>
+
+<h2>4. Double-click generate_vs_solution.bat to create the solution</h2>
+<p>In the source folder, double-click <code>generate_vs_solution.bat</code>. The script:</p>
+<ol>
+<li>finds Visual Studio (2026 first) and its built-in CMake;</li>
+<li>finds Qt 6 (MSVC 64-bit);</li>
+<li>creates the solution <code>build\openDAQStudio.sln</code> (<code>openDAQStudio.slnx</code> with Visual Studio 2026);</li>
+<li>opens the solution in Visual Studio.</li>
+</ol>
+<figure><img src="img/02_generate.png"><figcaption>"4/4 Done" means the solution was created; press any key to close the window</figcaption></figure>
+<p>If Qt is installed somewhere else, open a command prompt in this folder and add the Qt path:</p>
+<pre>generate_vs_solution.bat E:\Tools\Qt\6.8.3\msvc2022_64</pre>
+<div class="note">Later, simply open <code>build\openDAQStudio.sln</code> (or <code>.slnx</code>) in Visual Studio; the script is not needed again.
+After a change to <code>CMakeLists.txt</code>, Visual Studio regenerates the solution automatically when you build.</div>
+
+<h2>5. Browse the source code in Solution Explorer</h2>
+<p>The projects in Solution Explorer (View <span class="arrow">→</span> Solution Explorer) are grouped as follows:</p>
+<table>
+<tr><th style="width:26%">Project</th><th>Contents</th></tr>
+<tr><td><b>daq_studio</b> (bold)</td><td>The startup project: the openDAQ Studio program (<code>main.cpp</code>). Start runs this project</td></tr>
+<tr><td>libraries <span class="arrow">→</span> daq_studio_core</td><td>Measurement core; almost all openDAQ API calls are here</td></tr>
+<tr><td>libraries <span class="arrow">→</span> daq_studio_ui</td><td>All windows and panels</td></tr>
+<tr><td>examples</td><td>10 example programs (e.g. <code>example_connect_device</code>, <code>example_read_samples</code>)</td></tr>
+<tr><td>tests</td><td>Automated tests</td></tr>
+<tr><td>build, CMakePredefinedTargets</td><td>Helper projects of the build (ALL_BUILD, ZERO_CHECK ...); no changes needed</td></tr>
+</table>
+<figure><img src="img/03_vs_open.png"><figcaption>daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp: <code>DaqSession::addDevice</code> connects a device</figcaption></figure>
+
+<h2>6. Press "▶ Local Windows Debugger" to build and run</h2>
+<ol>
+<li>Check that the toolbar shows the configuration <b>Debug</b> and the platform <b>x64</b>.</li>
+<li>Press <b>▶ Local Windows Debugger</b> (or <span class="kbd">F5</span>). The first time, all projects are built; the Output window shows the progress (3 to 5 minutes).</li>
+<li>When the build is finished, openDAQ Studio starts.</li>
+</ol>
+<figure><img src="img/04_building.png"><figcaption>Building: the Output window lists the files being compiled (the red dot on the left is the breakpoint used in step 8)</figcaption></figure>
+<figure class="app"><img src="img/06_app_started_en.png"><figcaption>openDAQ Studio started from Visual Studio</figcaption></figure>
+<div class="tip"><b>Debug</b> is not optimized and best for stepping through the code; <b>Release</b> runs faster. Both use the Release builds of Qt and the openDAQ SDK, so no debug build of Qt is needed.</div>
+
+<h2>7. Connect a device</h2>
+<h3>No hardware: simulated device</h3>
+<p>Click "Start with simulated devices" on the welcome page, or "Simulated devices" in the toolbar. openDAQ Studio adds an openDAQ reference device (<code>daqref://device0</code>) with two simulated sine channels.</p>
+<h3>Real device: enter the IP address</h3>
+<ol>
+<li>Connect the PC and the device to the same network; the first three numbers of the PC's IP address must match the device (e.g. device 192.168.1.10, PC 192.168.1.x).</li>
+<li>Click "Add device" in the toolbar. The list shows the openDAQ devices found on the network; select one and click "Connect".</li>
+<li>If the device is not listed, type its connection string, e.g. <code>daq.nd://192.168.1.10</code> (openDAQ native protocol) or <code>daq.lt://192.168.1.10</code> (HBK LT Streaming devices), and click "Connect".</li>
+</ol>
+<figure class="small"><img src="img/09_add_device_en.png"><figcaption>"Add device": select a device that was found, or type a connection string</figcaption></figure>
+<p>Then click "Start acquisition"; the waveform, numeric values and the channel table update live:</p>
+<figure class="app"><img src="img/08_app_live_en.png"><figcaption>Simulated device connected, acquisition running</figcaption></figure>
+<div class="note">If a real device is not found, allow openDAQ Studio in the Windows Firewall (Windows asks on the first start) and check that PC and device are in the same subnet.</div>
+
+<h2>8. Find the C++ code of each feature</h2>
+<h3>Follow it with a breakpoint</h3>
+<ol>
+<li>In Solution Explorer open <code>daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp</code> and find <code>DaqSession::addDevice</code> (around line 405, <code>instance_.addDevice(...)</code>).</li>
+<li>Click left of the line number; a red dot marks the breakpoint.</li>
+<li>Press <span class="kbd">F5</span> and click "Start with simulated devices" or "Add device" in the program. It stops at the breakpoint; below you see the variables and the
+Call Stack: from the button <code>MainWindow::addSimulatedDevice</code> <span class="arrow">→</span> <code>MainWindow::connectTo</code> <span class="arrow">→</span> <code>DaqSession::addDevice</code> <span class="arrow">→</span> the openDAQ call <code>Instance::addDevice</code>.</li>
+<li><span class="kbd">F10</span> steps over, <span class="kbd">F11</span> steps into a function, <span class="kbd">F5</span> continues.</li>
+</ol>
+<figure><img src="img/07_breakpoint.png"><figcaption>Stopped at the breakpoint: variables (bottom left) and the call stack from the button to the openDAQ API (bottom right)</figcaption></figure>
+
+<h3>Where each feature is implemented</h3>
+<table>
+<tr><th style="width:22%">Feature (in the program)</th><th style="width:36%">Source code</th><th>openDAQ API used</th></tr>
+<tr><td>Search devices</td><td><code>core\daq_session.cpp</code> <code>DaqSession::availableDevices</code></td><td><code>Instance::getAvailableDevices</code></td></tr>
+<tr><td>Connect (IP address)</td><td><code>core\daq_session.cpp</code> <code>DaqSession::addDevice</code></td><td><code>Instance::addDevice</code></td></tr>
+<tr><td>List channels</td><td><code>core\daq_session.cpp</code> <code>DaqSession::devices</code></td><td><code>Device::getSignalsRecursive</code>, <code>Signal::getDescriptor</code></td></tr>
+<tr><td>Sample rate and other device settings</td><td><code>core\daq_session.cpp</code> <code>DaqSession::setProperty</code>, <code>ui\property_panel.cpp</code></td><td><code>getVisibleProperties</code>, <code>setPropertyValue</code></td></tr>
+<tr><td>Start / stop acquisition</td><td><code>core\acquisition_engine.cpp</code> <code>AcquisitionEngine::start</code>, <code>run</code></td><td><code>StreamReaderBuilder</code>, <code>StreamReader::readWithDomain</code></td></tr>
+<tr><td>Two-point scaling</td><td><code>ui\channel_table_widget.cpp</code> <code>twoPointCalibration</code></td><td>Computed in the application (y = a·x + b)</td></tr>
+<tr><td>Zero (tare)</td><td><code>ui\channel_table_widget.cpp</code> (marker <code>[learn:tare]</code>)</td><td>Computed in the application</td></tr>
+<tr><td>Record CSV / TDMS / HDF5</td><td><code>core\recorder.cpp</code>, <code>core\record_writers.cpp</code>, <code>core\hdf5_io.cpp</code></td><td>Uses the acquired samples</td></tr>
+<tr><td>Waveform plot</td><td><code>ui\yt_plot_widget.cpp</code> <code>YtPlotWidget::paintEvent</code></td><td>Uses the acquired samples</td></tr>
+</table>
+<p>The complete structure, the data flow and every openDAQ API call are described in <code>docs\openDAQ_Studio_Code_Tour_en.pdf</code>.</p>
+
+<h3>See the code inside the program</h3>
+<p>openDAQ Studio can show its own code: click "Explain mode" in the toolbar, right-click any panel and choose "Help", or click <code>&lt;/&gt;</code> at the top right of a panel.
+The "Help" pane opens with three tabs: the explanation, runnable C++ / Python examples, and "How openDAQ Studio does it" (the matching part of this source code).</p>
+<figure><img src="img/10_explain_en.png"><figcaption>Help pane (1): explanation, example programs and the source code of openDAQ Studio itself</figcaption></figure>
+
+<h2>9. Run the examples and the automated tests</h2>
+<ul>
+<li><b>Examples</b>: in Solution Explorer right-click a project under <code>examples</code> (e.g. <code>example_read_samples</code>) <span class="arrow">→</span> "Set as Startup Project", then press <span class="kbd">F5</span>.
+The examples connect to the simulated device; for a real device right-click the project <span class="arrow">→</span> Properties <span class="arrow">→</span> Debugging <span class="arrow">→</span> Command Arguments and enter e.g.
+<code>daq.nd://192.168.1.10 AI0 5</code> (connection string, signal name, seconds; the comments at the top of each example list its arguments). Set <code>daq_studio</code> as startup project again to return to the program.</li>
+<li><b>Automated tests</b>: build the solution (<span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">B</span>), open Tools <span class="arrow">→</span> Command Line <span class="arrow">→</span> Developer Command Prompt, change to the <code>build</code> folder and run <code>ctest -C Debug</code>. All 17 tests should pass (about 2 minutes).</li>
+</ul>
+
+<h2>10. Troubleshooting</h2>
+<table>
+<tr><th style="width:34%">Problem</th><th>Solution</th></tr>
+<tr><td>"Visual Studio was not found" or "has no C++ tools"</td><td>Add "Desktop development with C++" in the Visual Studio Installer (step 2).</td></tr>
+<tr><td>"Qt 6 was not found"</td><td>Install the component "MSVC 2022 64-bit" (not MinGW), or pass the Qt path as described in step 4.</td></tr>
+<tr><td>Link errors about Qt or openDAQ</td><td>Check that the platform is <b>x64</b>. After changing the Qt version, delete the <code>build</code> folder and run the script again.</td></tr>
+<tr><td>Qt6Core.dll or other DLLs are missing at start</td><td>The build copies the Qt DLLs with windeployqt. Rebuild the <code>daq_studio</code> project and check the Output window for windeployqt errors.</td></tr>
+<tr><td>A real device cannot be reached</td><td>See the network and firewall notes in step 7. <code>opendaq_studio.exe --diagnose daq.nd://&lt;IP&gt;</code> writes a diagnostic log.</td></tr>
+</table>
+
+<div class="footer">openDAQ Studio 1.0.0 source package · openDAQ SDK 3.41 (Apache License 2.0) · Qt 6 (LGPL v3)</div>
+</body>
+</html>

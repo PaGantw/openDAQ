@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<title>openDAQ Studio 程式架構導覽</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<h1>openDAQ Studio 程式架構導覽</h1>
+<p class="subtitle">openDAQ Studio 1.0.0 的模組、主要類別、資料流程，以及每個 openDAQ API 的呼叫位置</p>
+<hr class="rule">
+
+<p>這份文件搭配原始碼套件使用。檔案路徑以套件中的 <code>app\</code> 資料夾為起點（例如 <code>src\core\daq_session.cpp</code> 就是
+<code>app\src\core\daq_session.cpp</code>），行號對應 1.0.0 版。在 Visual Studio 可用 <span class="kbd">Ctrl</span>+<span class="kbd">G</span> 跳到指定行號，
+或用 <span class="kbd">Ctrl</span>+<span class="kbd">,</span> 輸入函式名稱直接開啟。</p>
+
+<h2>1. 整體架構</h2>
+<p>程式分成三層。上層的畫面只負責顯示與操作；中間的核心負責和 openDAQ 溝通、擷取與處理資料；底層是 openDAQ SDK 與它在執行時載入的模組。</p>
+<svg class="diagram" viewBox="0 0 720 330" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft JhengHei UI, Segoe UI, sans-serif" font-size="13">
+  <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#5b6672"/></marker></defs>
+  <rect x="10" y="10" width="700" height="88" rx="8" fill="#eef4fb" stroke="#0b5cad"/>
+  <text x="22" y="32" font-weight="bold" fill="#0b5cad">畫面 daq_studio_ui（src\ui，Qt Widgets）</text>
+  <g font-size="11.5">
+  <rect x="22" y="44" width="120" height="42" rx="5" fill="#fff" stroke="#9fb7d3"/><text x="82" y="62" text-anchor="middle">MainWindow</text><text x="82" y="77" text-anchor="middle" fill="#5b6672">主視窗、選單</text>
+  <rect x="150" y="44" width="120" height="42" rx="5" fill="#fff" stroke="#9fb7d3"/><text x="210" y="62" text-anchor="middle">DashboardPage</text><text x="210" y="77" text-anchor="middle" fill="#5b6672">面板：波形、數值…</text>
+  <rect x="278" y="44" width="130" height="42" rx="5" fill="#fff" stroke="#9fb7d3"/><text x="343" y="62" text-anchor="middle">ChannelTableWidget</text><text x="343" y="77" text-anchor="middle" fill="#5b6672">通道表、縮放、歸零</text>
+  <rect x="416" y="44" width="120" height="42" rx="5" fill="#fff" stroke="#9fb7d3"/><text x="476" y="62" text-anchor="middle">PropertyPanel</text><text x="476" y="77" text-anchor="middle" fill="#5b6672">裝置屬性</text>
+  <rect x="544" y="44" width="154" height="42" rx="5" fill="#fff" stroke="#9fb7d3"/><text x="621" y="62" text-anchor="middle">Recording / Alarm /</text><text x="621" y="77" text-anchor="middle">Sequence / Learn 面板</text>
+  </g>
+  <rect x="10" y="118" width="700" height="100" rx="8" fill="#f3f8ef" stroke="#2e9d4f"/>
+  <text x="22" y="140" font-weight="bold" fill="#2e7d40">核心 daq_studio_core（src\core，不含畫面）</text>
+  <g font-size="11.5">
+  <rect x="22" y="152" width="120" height="54" rx="5" fill="#fff" stroke="#9cc9a8"/><text x="82" y="172" text-anchor="middle">DaqSession</text><text x="82" y="188" text-anchor="middle" fill="#5b6672">連線、裝置、屬性</text>
+  <rect x="150" y="152" width="130" height="54" rx="5" fill="#fff" stroke="#9cc9a8"/><text x="215" y="172" text-anchor="middle">AcquisitionEngine</text><text x="215" y="188" text-anchor="middle" fill="#5b6672">擷取執行緒、Reader</text>
+  <rect x="288" y="152" width="120" height="54" rx="5" fill="#fff" stroke="#9cc9a8"/><text x="348" y="172" text-anchor="middle">ChannelRegistry</text><text x="348" y="188" text-anchor="middle" fill="#5b6672">Channel、Buffer</text>
+  <rect x="416" y="152" width="140" height="54" rx="5" fill="#fff" stroke="#9cc9a8"/><text x="486" y="172" text-anchor="middle">Recorder / Writers</text><text x="486" y="188" text-anchor="middle" fill="#5b6672">CSV、TDMS、HDF5</text>
+  <rect x="564" y="152" width="134" height="54" rx="5" fill="#fff" stroke="#9cc9a8"/><text x="631" y="172" text-anchor="middle">MathEngine / Alarm</text><text x="631" y="188" text-anchor="middle" fill="#5b6672">Monitor / Sequence</text>
+  </g>
+  <rect x="10" y="238" width="700" height="80" rx="8" fill="#fff7e6" stroke="#e0a100"/>
+  <text x="22" y="260" font-weight="bold" fill="#9a6b00">openDAQ SDK（sdk\opendaq，預先編好）</text>
+  <g font-size="11.5">
+  <rect x="22" y="270" width="190" height="38" rx="5" fill="#fff" stroke="#e3c77a"/><text x="117" y="286" text-anchor="middle">opendaq-64-3.dll</text><text x="117" y="301" text-anchor="middle" fill="#5b6672">Instance、Reader、Signal</text>
+  <rect x="222" y="270" width="476" height="38" rx="5" fill="#fff" stroke="#e3c77a"/><text x="460" y="286" text-anchor="middle" font-size="10.5">模組 *.module.dll：ref_device（模擬裝置）、native_stream_cl（daq.nd://）、</text><text x="460" y="301" text-anchor="middle" font-size="10.5">ws_stream_cl（daq.ws:// 與 HBK LT Streaming daq.lt://）、ref_fb（功能方塊）</text>
+  </g>
+  <line x1="360" y1="98" x2="360" y2="116" stroke="#5b6672" marker-end="url(#ar)"/>
+  <line x1="360" y1="218" x2="360" y2="236" stroke="#5b6672" marker-end="url(#ar)"/>
+</svg>
+
+<table>
+<tr><th style="width:24%">Visual Studio 專案</th><th style="width:22%">資料夾</th><th>說明</th></tr>
+<tr><td><b>daq_studio</b>（啟動專案）</td><td><code>src\main.cpp</code></td><td>解析命令列參數、建立 <code>MainWindow</code>；也提供 <code>--self-test</code>、<code>--diagnose</code> 等不開視窗的模式</td></tr>
+<tr><td>daq_studio_core</td><td><code>src\core</code></td><td>量測核心。所有 openDAQ API 呼叫都在這裡，不依賴畫面，所以測試程式也能直接使用</td></tr>
+<tr><td>daq_studio_ui</td><td><code>src\ui</code>、<code>src\learn</code></td><td>視窗、面板、對話框與程式說明面板</td></tr>
+<tr><td>example_*</td><td><code>learn\examples\cpp</code></td><td>10 個只用 openDAQ 的獨立範例，最適合當作自己程式的起點</td></tr>
+<tr><td>daq_studio_tests 等</td><td><code>tests</code></td><td>單元測試與用模擬裝置操作整個視窗的功能測試</td></tr>
+</table>
+
+<h2>2. 資料流程：從裝置到畫面與檔案</h2>
+<svg class="diagram" viewBox="0 0 720 250" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft JhengHei UI, Segoe UI, sans-serif" font-size="12">
+  <defs><marker id="ar2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#0b5cad"/></marker></defs>
+  <rect x="8" y="90" width="110" height="60" rx="6" fill="#fff7e6" stroke="#e0a100"/><text x="63" y="115" text-anchor="middle" font-weight="bold">裝置</text><text x="63" y="132" text-anchor="middle" fill="#5b6672">openDAQ Signal</text>
+  <rect x="146" y="78" width="150" height="84" rx="6" fill="#f3f8ef" stroke="#2e9d4f"/><text x="221" y="100" text-anchor="middle" font-weight="bold">擷取執行緒</text><text x="221" y="117" text-anchor="middle">AcquisitionEngine::run</text><text x="221" y="134" text-anchor="middle" fill="#5b6672">StreamReader 讀取</text><text x="221" y="150" text-anchor="middle" fill="#5b6672">tick→秒、a·x+b−歸零</text>
+  <rect x="324" y="78" width="140" height="84" rx="6" fill="#f3f8ef" stroke="#2e9d4f"/><text x="394" y="100" text-anchor="middle" font-weight="bold">分送執行緒</text><text x="394" y="117" text-anchor="middle">dispatchLoop</text><text x="394" y="134" text-anchor="middle" fill="#5b6672">publish()：依序交給</text><text x="394" y="150" text-anchor="middle" fill="#5b6672">緩衝區與各個 Sink</text>
+  <rect x="500" y="10" width="210" height="44" rx="6" fill="#eef4fb" stroke="#0b5cad"/><text x="605" y="29" text-anchor="middle">SampleBuffer（每個通道）</text><text x="605" y="45" text-anchor="middle" fill="#5b6672">畫面每 50 ms 讀取並重畫</text>
+  <rect x="500" y="64" width="210" height="36" rx="6" fill="#fff" stroke="#9fb7d3"/><text x="605" y="87" text-anchor="middle">Recorder → CSV / TDMS / HDF5</text>
+  <rect x="500" y="110" width="210" height="36" rx="6" fill="#fff" stroke="#9fb7d3"/><text x="605" y="133" text-anchor="middle">MathEngine → 數學通道</text>
+  <rect x="500" y="156" width="210" height="36" rx="6" fill="#fff" stroke="#9fb7d3"/><text x="605" y="179" text-anchor="middle">AlarmMonitor → 警報紀錄</text>
+  <rect x="146" y="196" width="318" height="44" rx="6" fill="#fff" stroke="#9fb7d3"/><text x="305" y="215" text-anchor="middle">UI 執行緒：MainWindow::tick（每 50 ms）</text><text x="305" y="231" text-anchor="middle" fill="#5b6672">DashboardPage::refresh → 各面板讀 SampleBuffer 繪圖</text>
+  <line x1="118" y1="120" x2="144" y2="120" stroke="#0b5cad" stroke-width="1.6" marker-end="url(#ar2)"/>
+  <line x1="296" y1="120" x2="322" y2="120" stroke="#0b5cad" stroke-width="1.6" marker-end="url(#ar2)"/>
+  <line x1="464" y1="105" x2="498" y2="32" stroke="#0b5cad" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <line x1="464" y1="112" x2="498" y2="82" stroke="#0b5cad" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <line x1="464" y1="122" x2="498" y2="128" stroke="#0b5cad" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <line x1="464" y1="135" x2="498" y2="174" stroke="#0b5cad" stroke-width="1.4" marker-end="url(#ar2)"/>
+</svg>
+<ol>
+<li><b>連線</b>：<code>MainWindow::connectTo</code>（<code>src\ui\main_window.cpp</code> 第 1115 行）呼叫 <code>DaqSession::addDevice</code>，再由 openDAQ 的 <code>Instance::addDevice</code> 依連線字串的開頭（<code>daqref://</code>、<code>daq.nd://</code>、<code>daq.lt://</code>…）交給對應的模組連線。</li>
+<li><b>建立通道</b>：<code>DaqSession::devices</code> 列出每台裝置的訊號，<code>ChannelRegistry::refresh</code>（<code>src\core\channel_registry.cpp</code> 第 50 行）為每個數值訊號建立一個 <code>Channel</code>。通道表上的名稱、縮放、歸零都存在 <code>Channel</code> 裡（<code>src\core\channel.h</code>）。</li>
+<li><b>開始擷取</b>：<code>AcquisitionEngine::start</code>（<code>src\core\acquisition_engine.cpp</code> 第 159 行）為每個通道建立一個 openDAQ <code>StreamReader</code>，並啟動兩條執行緒。</li>
+<li><b>讀取</b>：擷取執行緒 <code>AcquisitionEngine::run</code>（第 254 行）反覆呼叫 <code>readWithDomain</code> 取得數值與時間 tick，把 tick 換算成秒、檢查缺漏，並用 <code>Channel::apply</code>（y = a·x + b − 歸零值）換算成工程單位。</li>
+<li><b>分送</b>：分送執行緒 <code>dispatchLoop</code> 依序把每段資料寫進該通道的 <code>SampleBuffer</code>，並交給所有註冊過的 <code>SampleSink</code>：錄製器、數學通道、警報（註冊在 <code>main_window.cpp</code> 第 111 到 114 行）。</li>
+<li><b>顯示</b>：UI 執行緒的計時器每 50 ms 呼叫 <code>MainWindow::tick</code>，目前頁面的面板從 <code>SampleBuffer</code> 取資料重畫。畫面從不直接讀 openDAQ，所以擷取不會因為畫面忙碌而中斷。</li>
+</ol>
+
+<h2>3. openDAQ API 的呼叫位置</h2>
+<p>以下是程式中所有直接使用 openDAQ 的地方。要學 openDAQ，建議依表格順序閱讀。</p>
+<table>
+<tr><th style="width:27%">openDAQ API</th><th style="width:30%">位置（檔案:行）</th><th>用途</th></tr>
+<tr><td><code>InstanceBuilder</code></td><td><code>src\core\daq_session.cpp:256</code> <code>createInstance</code></td><td>建立 openDAQ Instance，設定模組路徑與記錄檔</td></tr>
+<tr><td><code>getModuleManager().getModules()</code>、<code>getAvailableDeviceTypes()</code></td><td><code>daq_session.cpp:246</code>、<code>:283</code></td><td>列出已載入的模組與支援的連線字串開頭</td></tr>
+<tr><td><code>Instance::getAvailableDevices</code></td><td><code>daq_session.cpp:338</code> <code>availableDevices</code></td><td>搜尋模擬裝置與區域網路上的裝置（「新增裝置」清單）</td></tr>
+<tr><td><code>Instance::addDevice</code></td><td><code>daq_session.cpp:405</code> <code>addDevice</code></td><td>用連線字串連線裝置</td></tr>
+<tr><td><code>InputPort</code>、<code>InputPort::connect</code></td><td><code>daq_session.cpp:441</code> <code>keepSubscribed</code></td><td>沒擷取時也保持訂閱串流裝置的訊號，避免裝置中斷連線</td></tr>
+<tr><td><code>Instance::removeDevice</code></td><td><code>daq_session.cpp:470</code></td><td>移除裝置</td></tr>
+<tr><td><code>Device::getSignalsRecursive</code>、<code>getDomainSignal</code></td><td><code>daq_session.cpp:506</code> <code>devices</code></td><td>列出裝置的所有訊號；有時間軸（domain signal）的才是量測訊號</td></tr>
+<tr><td><code>getDescriptor()</code>、<code>getUnit()</code>、<code>getRule()</code>、<code>getTickResolution()</code></td><td><code>daq_session.cpp:92</code>–<code>129</code></td><td>讀取單位、取樣率（由時間軸的 linear rule 與 tick 解析度計算）</td></tr>
+<tr><td><code>getVisibleProperties</code>、<code>getPropertyValue</code></td><td><code>daq_session.cpp:569</code>–<code>611</code></td><td>讀取裝置與通道的屬性，屬性面板依它們自動產生編輯欄位</td></tr>
+<tr><td><code>setPropertyValue</code></td><td><code>daq_session.cpp:646</code> <code>setProperty</code></td><td>修改屬性，例如取樣率 <code>GlobalSampleRate</code></td></tr>
+<tr><td><code>StreamReaderBuilder</code></td><td><code>src\core\acquisition_engine.cpp:174</code></td><td>為每個通道建立讀取器：數值讀成 double、時間讀成 int64 tick</td></tr>
+<tr><td><code>StreamReader::readWithDomain</code></td><td><code>acquisition_engine.cpp:275</code></td><td>擷取迴圈，每次讀一段數值與時間</td></tr>
+<tr><td><code>StreamReaderFromExisting</code></td><td><code>acquisition_engine.cpp:279</code></td><td>訊號格式改變（例如改了取樣率）時換一個新的讀取器繼續讀</td></tr>
+<tr><td><code>StreamReader&lt;double, int64_t&gt;</code></td><td><code>src\core\diagnostics.cpp:93</code></td><td>診斷模式（<code>--diagnose</code>）讀取每個訊號幾秒</td></tr>
+</table>
+<div class="tip">程式碼中的 <code>// [learn:xxx]</code> 標記（例如 <code>[learn:add-device]</code>、<code>[learn:read-loop]</code>），就是程式「說明」面板「openDAQ Studio 的寫法」分頁所顯示的片段。
+在 Visual Studio 用 <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">F</span> 搜尋 <code>[learn:</code> 可以全部列出。</div>
+
+<h2>4. 功能與原始碼對照</h2>
+<table>
+<tr><th style="width:22%">功能</th><th style="width:40%">原始碼</th><th>重點</th></tr>
+<tr><td>新增裝置對話框</td><td><code>src\ui\add_device_dialog.cpp</code></td><td>列出 <code>availableDevices()</code> 的結果，或讓使用者自行輸入連線字串</td></tr>
+<tr><td>裝置樹</td><td><code>MainWindow::refreshTree</code>（<code>main_window.cpp:1177</code>）</td><td>依 <code>DaqSession::devices</code> 的結果建立樹狀清單</td></tr>
+<tr><td>屬性面板</td><td><code>src\ui\property_panel.cpp</code> <code>createEditor</code>、<code>apply</code></td><td>依屬性型別建立數字框、核取方塊或下拉選單，修改時呼叫 <code>DaqSession::setProperty</code></td></tr>
+<tr><td>通道表、兩點縮放、歸零</td><td><code>src\ui\channel_table_widget.cpp</code>（<code>twoPointCalibration</code> 第 257 行、<code>[learn:tare]</code> 第 49 行）</td><td>只改 <code>Channel</code> 的 a、b、歸零值，擷取時由 <code>Channel::apply</code> 套用</td></tr>
+<tr><td>開始 / 停止擷取</td><td><code>MainWindow::toggleAcquisition</code>（<code>main_window.cpp:354</code>）<span class="arrow">→</span> <code>AcquisitionEngine::start</code> / <code>stop</code></td><td>停止時會先等所有已讀取的資料寫完</td></tr>
+<tr><td>斷線偵測與自動重連</td><td><code>MainWindow::checkConnection</code>、<code>tryReconnect</code>（<code>main_window.cpp:249</code>、<code>292</code>）</td><td>超過 5 秒沒有資料就判定斷線，每 4 秒重試一次</td></tr>
+<tr><td>資料缺漏偵測</td><td><code>acquisition_engine.cpp:308</code>（<code>[learn:find-gaps]</code>）</td><td>比較相鄰兩筆的 tick 間距，算出缺少的筆數</td></tr>
+<tr><td>波形圖（Y-t）</td><td><code>src\ui\yt_plot_widget.cpp</code> <code>paintEvent</code>（第 203 行）</td><td>每個像素只畫最小與最大值（<code>SampleBuffer</code> 的 envelope），百萬筆資料也能即時重畫</td></tr>
+<tr><td>數值、指針、長條、X-Y、頻譜面板</td><td><code>src\ui\panels.cpp</code>、<code>panels_extra.cpp</code>；建立在 <code>panel_factory.cpp</code></td><td>新增一種面板：繼承 <code>DashboardPanel</code>，再加到 <code>panelTypes()</code> 與 <code>createPanel()</code></td></tr>
+<tr><td>FFT、濾波、公式</td><td><code>src\core\dsp.cpp</code>、<code>math_engine.cpp</code></td><td>數學通道的結果也經由 <code>publish()</code>，所以能像一般通道一樣錄製與顯示</td></tr>
+<tr><td>錄製</td><td><code>src\core\recorder.cpp</code>（<code>start</code> 第 40 行）、<code>record_writers.cpp</code>（CSV、TDMS）、<code>hdf5_io.cpp</code></td><td>新增一種檔案格式：實作 <code>RecordWriter</code> 的 <code>open</code>、<code>append</code>、<code>close</code></td></tr>
+<tr><td>回放已錄製的檔案</td><td><code>src\core\file_reader.cpp</code>、<code>src\ui\playback_page.cpp</code></td><td>讀回 CSV、TDMS、HDF5，游標統計（最小、最大、平均、RMS）</td></tr>
+<tr><td>警報</td><td><code>src\core\alarm_monitor.cpp</code> <code>onSamples</code></td><td>每段資料檢查上下限，記錄進入與離開警報的時間</td></tr>
+<tr><td>測試程序</td><td><code>src\core\test_sequence.cpp</code> <code>SequenceRunner</code></td><td>等待、檢查、錄製三種步驟，依序執行並判定通過或失敗</td></tr>
+<tr><td>PDF 測試報告</td><td><code>src\core\report_writer.cpp</code> <code>writeReportPdf</code></td><td>用 Qt 的 <code>QPdfWriter</code> 產生</td></tr>
+<tr><td>使用者與權限</td><td><code>src\core\user_store.cpp</code></td><td>密碼以加鹽雜湊儲存，三種角色對應不同權限</td></tr>
+<tr><td>專案檔（.daqproj）</td><td><code>MainWindow::saveProjectFile</code>、<code>loadProjectFile</code>（<code>main_window.cpp:430</code>、<code>461</code>）</td><td>以 JSON 儲存裝置、通道設定與面板配置</td></tr>
+<tr><td>程式說明面板</td><td><code>src\learn\learn_library.cpp</code>、<code>src\ui\learn_panel.cpp</code>；內容在 <code>learn\topics\*.md</code></td><td>說明文字、範例與原始碼都在建置時編進程式，所以顯示的就是實際編譯的程式碼</td></tr>
+</table>
+
+<h2>5. 執行緒與注意事項</h2>
+<ul>
+<li><b>三條主要執行緒</b>：UI 執行緒（Qt 主迴圈）、擷取執行緒（<code>AcquisitionEngine::run</code>）、分送執行緒（<code>dispatchLoop</code>）。擷取執行緒只讀資料、不做檔案 I/O，避免裝置端緩衝區溢位。</li>
+<li><b>共用資料</b>：<code>Channel</code> 的設定用 <code>std::atomic</code>，<code>SampleBuffer</code> 內部有鎖，所以畫面可以在擷取中修改縮放或讀取資料。</li>
+<li><b>Qt 與 openDAQ 的名稱衝突</b>：openDAQ 的標頭檔使用 <code>signals</code> 等名稱，所以專案定義了 <code>QT_NO_KEYWORDS</code>，Qt 的訊號與槽要寫成 <code>Q_SIGNALS</code>、<code>Q_SLOTS</code>、<code>Q_EMIT</code>。</li>
+<li><b>模組</b>：openDAQ 在執行時從程式所在資料夾載入 <code>*.module.dll</code>。建置時 <code>copy_opendaq_runtime</code> 會把 SDK 的 DLL 與模組複製到 <code>build\bin\Debug</code>（或 <code>Release</code>）。</li>
+</ul>
+
+<h2>6. 從哪裡開始改</h2>
+<table>
+<tr><th style="width:30%">想做的事</th><th>從這裡開始</th></tr>
+<tr><td>寫一支自己的 openDAQ 程式</td><td>複製 <code>learn\examples\cpp</code> 中最接近的範例（例如 <code>read_samples.cpp</code>），它只依賴 openDAQ，不需要 Qt</td></tr>
+<tr><td>在讀到資料時做自己的計算或輸出</td><td>寫一個繼承 <code>SampleSink</code> 的類別（<code>src\core\acquisition_engine.h</code>），在 <code>MainWindow</code> 建構函式用 <code>engine_-&gt;addSink()</code> 註冊</td></tr>
+<tr><td>加一種顯示面板</td><td><code>src\ui\panel_factory.cpp</code>，參考 <code>NumericPanel</code>（<code>panels.cpp</code>）</td></tr>
+<tr><td>加一種錄製格式</td><td><code>src\core\record_writers.h</code> 的 <code>RecordWriter</code>，參考 <code>CsvWriter</code></td></tr>
+<tr><td>支援新的裝置協定</td><td>寫一個 openDAQ 模組（參考 <code>sdk\opendaq_sources\examples</code> 與程式說明中的「開發自己的模組」），把 <code>.module.dll</code> 放在 <code>opendaq_studio.exe</code> 旁邊即可，不需要修改 openDAQ Studio</td></tr>
+</table>
+
+<div class="footer">openDAQ Studio 1.0.0 原始碼套件 ・ 程式架構導覽</div>
+</body>
+</html>

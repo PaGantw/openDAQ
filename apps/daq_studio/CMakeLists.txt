@@ -115,8 +115,13 @@ target_link_libraries(daq_studio_core PUBLIC daq::opendaq Qt6::Core Qt6::Gui Qt6
 # (static, no zlib/szip). Turn off with -DDAQ_STUDIO_ENABLE_HDF5=OFF; the app then just hides the HDF5 option.
 option(DAQ_STUDIO_ENABLE_HDF5 "Build openDAQ Studio with HDF5 recording support" ON)
 if(DAQ_STUDIO_ENABLE_HDF5)
-    find_package(HDF5 COMPONENTS C QUIET)
-    if(HDF5_FOUND)
+    if(NOT DAQ_STUDIO_HDF5_TARGET)
+        find_package(HDF5 COMPONENTS C QUIET)
+    endif()
+    if(DAQ_STUDIO_HDF5_TARGET)
+        # Set by the parent project (the source package links a prebuilt HDF5).
+        message(STATUS "openDAQ Studio: using HDF5 target ${DAQ_STUDIO_HDF5_TARGET}")
+    elseif(HDF5_FOUND)
         set(DAQ_STUDIO_HDF5_TARGET HDF5::HDF5)
         if(NOT TARGET HDF5::HDF5)
             add_library(daq_studio_hdf5_system INTERFACE)
@@ -243,7 +248,10 @@ endforeach()
 foreach(source_file IN LISTS DAQ_STUDIO_SHOWN_SOURCES)
     set(absolute ${CMAKE_CURRENT_SOURCE_DIR}/${source_file})          # openDAQ Studio
     if (NOT EXISTS ${absolute})
-        set(absolute ${PROJECT_SOURCE_DIR}/${source_file})            # openDAQ SDK
+        if (NOT DAQ_STUDIO_SDK_SOURCE_DIR)
+            set(DAQ_STUDIO_SDK_SOURCE_DIR ${PROJECT_SOURCE_DIR})
+        endif()
+        set(absolute ${DAQ_STUDIO_SDK_SOURCE_DIR}/${source_file})    # openDAQ SDK
     endif()
     if (NOT EXISTS ${absolute})
         message(FATAL_ERROR "Help topic refers to a source file that does not exist: ${source_file}")
