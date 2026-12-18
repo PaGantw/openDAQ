@@ -32,6 +32,10 @@ if (-not $vs) {
     Fail "Visual Studio 沒有安裝 C++ 工具。請開啟 Visual Studio Installer，修改並勾選「使用 C++ 的桌面開發」。" `
          "Visual Studio has no C++ tools. In the Visual Studio Installer choose Modify and select 'Desktop development with C++'."
 }
+if ($vs.isComplete -eq $false) {
+    Fail "Visual Studio 的安裝或更新還沒完成（$($vs.installationPath)）。請開啟 Visual Studio Installer，按「更新」或「繼續」讓它完成，再重新執行這個檔案。" `
+         "The Visual Studio installation or update is not complete ($($vs.installationPath)). Open the Visual Studio Installer, let the update finish (Update / Resume), then run this file again."
+}
 $major = [int]($vs.installationVersion.Split('.')[0])
 $generator = if ($major -ge 18) { "Visual Studio 18 2026" } else { "Visual Studio 17 2022" }
 Write-Host "  $($vs.displayName)  ($($vs.installationPath))"
