@@ -272,6 +272,7 @@ void MainWindow::checkConnection()
             session_->removeDevice(d.globalId);
         }
         reconnectAttempts_ = 0;
+        reachableFailureLogged_ = false;
         sinceReconnectTry_.invalidate();
         log(tr("與裝置的連線中斷（%1 秒沒有收到資料）：%2。程式會自動重新連線，連上後繼續擷取。")
                 .arg(kStallMs / 1000)
@@ -280,7 +281,9 @@ void MainWindow::checkConnection()
         return;
     }
 
-    if (sinceReconnectTry_.isValid() && sinceReconnectTry_.elapsed() < kRetryMs)
+    // Do not hammer a device that is not ready: 4 s at first, later 8 s and 15 s
+    const qint64 retryMs = reconnectAttempts_ < 5 ? kRetryMs : (reconnectAttempts_ < 10 ? 2 * kRetryMs : 15000);
+    if (sinceReconnectTry_.isValid() && sinceReconnectTry_.elapsed() < retryMs)
         return;
     sinceReconnectTry_.start();
     tryReconnect();
@@ -308,8 +311,15 @@ void MainWindow::tryReconnect()
         {
             stillLost << connection;
             // the device may need a few seconds to be ready again: log only the first failure
-            if (reconnectAttempts_ == 1)
-                log(tr("重新連線失敗，會繼續嘗試：%1（%2）").arg(connection, QString::fromLocal8Bit(e.what())));
+            // The network is back (the port answers) but the device gives no signals: it probably still holds the
+            // old connection. Say it once; cabling problems (port closed) are not logged on every attempt.
+            if (!reachableFailureLogged_)
+            {
+                reachableFailureLogged_ = true;
+                log(tr("裝置已有回應，但還不能使用：%1（%2）。裝置可能還佔用舊的連線，會繼續嘗試；"
+                       "若一直不行，請重新啟動裝置（例如 BMX60 重新上電）。")
+                        .arg(connection, QString::fromLocal8Bit(e.what())));
+            }
         }
     }
     if (!stillLost.isEmpty() && reconnectAttempts_ % 15 == 0)

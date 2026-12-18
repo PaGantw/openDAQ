@@ -191,6 +191,7 @@ private:
     bool resumeAfterReconnect_ = false;   // acquisition was running when the connection was lost
     QElapsedTimer sinceReconnectTry_;
     int reconnectAttempts_ = 0;
+    bool reachableFailureLogged_ = false;  // the device answered but did not give signals: said so once
 };
 
 }  // namespace daq_studio
