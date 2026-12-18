@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>openDAQ Studio Code Tour</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<h1>openDAQ Studio Code Tour</h1>
+<p class="subtitle">Modules, main classes and data flow of openDAQ Studio 1.0.0, and where each openDAQ API is called</p>
+<hr class="rule">
+
+<p>Use this document together with the source package. Paths start in the package folder <code>app\</code> (for example <code>src\core\daq_session.cpp</code> is
+<code>app\src\core\daq_session.cpp</code>); line numbers refer to version 1.0.0. In Visual Studio, <span class="kbd">Ctrl</span>+<span class="kbd">G</span> jumps to a line and
+<span class="kbd">Ctrl</span>+<span class="kbd">,</span> opens a function by name.</p>
+
+<h2>1. Overall structure</h2>
+<p>The program has three layers. The user interface only shows data and takes input; the core talks to openDAQ, acquires and processes data; at the bottom is the openDAQ SDK with the modules it loads at run time.</p>
+<svg class="diagram" viewBox="0 0 720 330" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif" font-size="13">
+  <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#5b6672"/></marker></defs>
+  <rect x="10" y="10" width="700" height="88" rx="8" fill="#eef4fb" stroke="#0b5cad"/>
+  <text x="22" y="32" font-weight="bold" fill="#0b5cad">User interface: daq_studio_ui (src\ui, Qt Widgets)</text>
+  <g font-size="11.5">
+  <rect x="22" y="44" width="120" height="42" rx="5" fill="#fff" stroke="#9fb7d3"/><text x="82" y="62" text-anchor="middle">MainWindow</text><text x="82" y="77" text-anchor="middle" fill="#5b6672">window, menus</text>
+  <rect x="150" y="44" width="120" height="42" rx="5" fill="#fff" stroke="#9fb7d3"/><text x="210" y="62" text-anchor="middle">DashboardPage</text><text x="210" y="77" text-anchor="middle" fill="#5b6672">plot, numeric ... panels</text>
+  <rect x="278" y="44" width="130" height="42" rx="5" fill="#fff" stroke="#9fb7d3"/><text x="343" y="62" text-anchor="middle">ChannelTableWidget</text><text x="343" y="77" text-anchor="middle" fill="#5b6672">channels, scaling, tare</text>
+  <rect x="416" y="44" width="120" height="42" rx="5" fill="#fff" stroke="#9fb7d3"/><text x="476" y="62" text-anchor="middle">PropertyPanel</text><text x="476" y="77" text-anchor="middle" fill="#5b6672">device settings</text>
+  <rect x="544" y="44" width="154" height="42" rx="5" fill="#fff" stroke="#9fb7d3"/><text x="621" y="62" text-anchor="middle">Recording / Alarm /</text><text x="621" y="77" text-anchor="middle">Sequence / Learn panels</text>
+  </g>
+  <rect x="10" y="118" width="700" height="100" rx="8" fill="#f3f8ef" stroke="#2e9d4f"/>
+  <text x="22" y="140" font-weight="bold" fill="#2e7d40">Core: daq_studio_core (src\core, no UI)</text>
+  <g font-size="11.5">
+  <rect x="22" y="152" width="120" height="54" rx="5" fill="#fff" stroke="#9cc9a8"/><text x="82" y="172" text-anchor="middle">DaqSession</text><text x="82" y="188" text-anchor="middle" fill="#5b6672">devices, properties</text>
+  <rect x="150" y="152" width="130" height="54" rx="5" fill="#fff" stroke="#9cc9a8"/><text x="215" y="172" text-anchor="middle">AcquisitionEngine</text><text x="215" y="188" text-anchor="middle" fill="#5b6672">threads, readers</text>
+  <rect x="288" y="152" width="120" height="54" rx="5" fill="#fff" stroke="#9cc9a8"/><text x="348" y="172" text-anchor="middle">ChannelRegistry</text><text x="348" y="188" text-anchor="middle" fill="#5b6672">Channel, Buffer</text>
+  <rect x="416" y="152" width="140" height="54" rx="5" fill="#fff" stroke="#9cc9a8"/><text x="486" y="172" text-anchor="middle">Recorder / Writers</text><text x="486" y="188" text-anchor="middle" fill="#5b6672">CSV, TDMS, HDF5</text>
+  <rect x="564" y="152" width="134" height="54" rx="5" fill="#fff" stroke="#9cc9a8"/><text x="631" y="172" text-anchor="middle">MathEngine / Alarm</text><text x="631" y="188" text-anchor="middle" fill="#5b6672">Monitor / Sequence</text>
+  </g>
+  <rect x="10" y="238" width="700" height="80" rx="8" fill="#fff7e6" stroke="#e0a100"/>
+  <text x="22" y="260" font-weight="bold" fill="#9a6b00">openDAQ SDK (sdk\opendaq, prebuilt)</text>
+  <g font-size="11.5">
+  <rect x="22" y="270" width="190" height="38" rx="5" fill="#fff" stroke="#e3c77a"/><text x="117" y="286" text-anchor="middle">opendaq-64-3.dll</text><text x="117" y="301" text-anchor="middle" fill="#5b6672">Instance, readers, signals</text>
+  <rect x="222" y="270" width="476" height="38" rx="5" fill="#fff" stroke="#e3c77a"/><text x="460" y="286" text-anchor="middle" font-size="10.5">Modules *.module.dll: ref_device (simulated device), native_stream_cl (daq.nd://),</text><text x="460" y="301" text-anchor="middle" font-size="10.5">ws_stream_cl (daq.ws:// and HBK LT Streaming daq.lt://), ref_fb (function blocks)</text>
+  </g>
+  <line x1="360" y1="98" x2="360" y2="116" stroke="#5b6672" marker-end="url(#ar)"/>
+  <line x1="360" y1="218" x2="360" y2="236" stroke="#5b6672" marker-end="url(#ar)"/>
+</svg>
+
+<table>
+<tr><th style="width:24%">Visual Studio project</th><th style="width:22%">Folder</th><th>Contents</th></tr>
+<tr><td><b>daq_studio</b> (startup)</td><td><code>src\main.cpp</code></td><td>Parses the command line and creates <code>MainWindow</code>; also the modes without a window, <code>--self-test</code> and <code>--diagnose</code></td></tr>
+<tr><td>daq_studio_core</td><td><code>src\core</code></td><td>Measurement core. All openDAQ API calls are here; it does not depend on the UI, so tests use it directly</td></tr>
+<tr><td>daq_studio_ui</td><td><code>src\ui</code>, <code>src\learn</code></td><td>Windows, panels, dialogs and the help pane</td></tr>
+<tr><td>example_*</td><td><code>learn\examples\cpp</code></td><td>10 stand-alone examples that use only openDAQ: the best starting point for your own program</td></tr>
+<tr><td>daq_studio_tests etc.</td><td><code>tests</code></td><td>Unit tests and a feature test that operates the whole window with a simulated device</td></tr>
+</table>
+
+<h2>2. Data flow: from the device to the screen and to files</h2>
+<svg class="diagram" viewBox="0 0 720 250" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif" font-size="12">
+  <defs><marker id="ar2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#0b5cad"/></marker></defs>
+  <rect x="8" y="90" width="110" height="60" rx="6" fill="#fff7e6" stroke="#e0a100"/><text x="63" y="115" text-anchor="middle" font-weight="bold">Device</text><text x="63" y="132" text-anchor="middle" fill="#5b6672">openDAQ signal</text>
+  <rect x="146" y="78" width="150" height="84" rx="6" fill="#f3f8ef" stroke="#2e9d4f"/><text x="221" y="100" text-anchor="middle" font-weight="bold">Acquisition thread</text><text x="221" y="117" text-anchor="middle">AcquisitionEngine::run</text><text x="221" y="134" text-anchor="middle" fill="#5b6672">StreamReader</text><text x="221" y="150" text-anchor="middle" fill="#5b6672">tick→s, a·x+b−tare</text>
+  <rect x="324" y="78" width="140" height="84" rx="6" fill="#f3f8ef" stroke="#2e9d4f"/><text x="394" y="100" text-anchor="middle" font-weight="bold">Dispatch thread</text><text x="394" y="117" text-anchor="middle">dispatchLoop</text><text x="394" y="134" text-anchor="middle" fill="#5b6672">publish(): to the buffer</text><text x="394" y="150" text-anchor="middle" fill="#5b6672">and every sink, in order</text>
+  <rect x="500" y="10" width="210" height="44" rx="6" fill="#eef4fb" stroke="#0b5cad"/><text x="605" y="29" text-anchor="middle">SampleBuffer (per channel)</text><text x="605" y="45" text-anchor="middle" fill="#5b6672">read and drawn every 50 ms</text>
+  <rect x="500" y="64" width="210" height="36" rx="6" fill="#fff" stroke="#9fb7d3"/><text x="605" y="87" text-anchor="middle">Recorder → CSV / TDMS / HDF5</text>
+  <rect x="500" y="110" width="210" height="36" rx="6" fill="#fff" stroke="#9fb7d3"/><text x="605" y="133" text-anchor="middle">MathEngine → math channels</text>
+  <rect x="500" y="156" width="210" height="36" rx="6" fill="#fff" stroke="#9fb7d3"/><text x="605" y="179" text-anchor="middle">AlarmMonitor → alarm log</text>
+  <rect x="146" y="196" width="318" height="44" rx="6" fill="#fff" stroke="#9fb7d3"/><text x="305" y="215" text-anchor="middle">UI thread: MainWindow::tick (every 50 ms)</text><text x="305" y="231" text-anchor="middle" fill="#5b6672">DashboardPage::refresh → panels draw from SampleBuffer</text>
+  <line x1="118" y1="120" x2="144" y2="120" stroke="#0b5cad" stroke-width="1.6" marker-end="url(#ar2)"/>
+  <line x1="296" y1="120" x2="322" y2="120" stroke="#0b5cad" stroke-width="1.6" marker-end="url(#ar2)"/>
+  <line x1="464" y1="105" x2="498" y2="32" stroke="#0b5cad" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <line x1="464" y1="112" x2="498" y2="82" stroke="#0b5cad" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <line x1="464" y1="122" x2="498" y2="128" stroke="#0b5cad" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <line x1="464" y1="135" x2="498" y2="174" stroke="#0b5cad" stroke-width="1.4" marker-end="url(#ar2)"/>
+</svg>
+<ol>
+<li><b>Connect</b>: <code>MainWindow::connectTo</code> (<code>src\ui\main_window.cpp</code> line 1115) calls <code>DaqSession::addDevice</code>; openDAQ's <code>Instance::addDevice</code> passes the connection string to the module that handles its prefix (<code>daqref://</code>, <code>daq.nd://</code>, <code>daq.lt://</code> ...).</li>
+<li><b>Channels</b>: <code>DaqSession::devices</code> lists the signals of every device and <code>ChannelRegistry::refresh</code> (<code>src\core\channel_registry.cpp</code> line 50) creates a <code>Channel</code> for every numeric signal. Name, scaling and tare from the channel table are stored in the <code>Channel</code> (<code>src\core\channel.h</code>).</li>
+<li><b>Start</b>: <code>AcquisitionEngine::start</code> (<code>src\core\acquisition_engine.cpp</code> line 159) creates an openDAQ <code>StreamReader</code> for every channel and starts two threads.</li>
+<li><b>Read</b>: the acquisition thread <code>AcquisitionEngine::run</code> (line 254) calls <code>readWithDomain</code> to get values and time ticks, converts ticks to seconds, detects gaps and applies <code>Channel::apply</code> (y = a·x + b − tare).</li>
+<li><b>Dispatch</b>: the dispatch thread <code>dispatchLoop</code> appends each block to the channel's <code>SampleBuffer</code> and hands it to every registered <code>SampleSink</code>: recorder, math channels and alarms (registered in <code>main_window.cpp</code> lines 111 to 114).</li>
+<li><b>Display</b>: a UI timer calls <code>MainWindow::tick</code> every 50 ms; the panels of the visible page redraw from the <code>SampleBuffer</code>. The UI never reads openDAQ directly, so a busy UI does not interrupt the acquisition.</li>
+</ol>
+
+<h2>3. Where the openDAQ API is called</h2>
+<p>These are all the places that use openDAQ directly. To learn openDAQ, read them in this order.</p>
+<table>
+<tr><th style="width:27%">openDAQ API</th><th style="width:30%">Location (file:line)</th><th>Purpose</th></tr>
+<tr><td><code>InstanceBuilder</code></td><td><code>src\core\daq_session.cpp:256</code> <code>createInstance</code></td><td>Creates the openDAQ instance with module path and log file</td></tr>
+<tr><td><code>getModuleManager().getModules()</code>, <code>getAvailableDeviceTypes()</code></td><td><code>daq_session.cpp:246</code>, <code>:283</code></td><td>Lists the loaded modules and the connection string prefixes they support</td></tr>
+<tr><td><code>Instance::getAvailableDevices</code></td><td><code>daq_session.cpp:338</code> <code>availableDevices</code></td><td>Discovers simulated and network devices (list in "Add device")</td></tr>
+<tr><td><code>Instance::addDevice</code></td><td><code>daq_session.cpp:405</code> <code>addDevice</code></td><td>Connects a device by connection string</td></tr>
+<tr><td><code>InputPort</code>, <code>InputPort::connect</code></td><td><code>daq_session.cpp:441</code> <code>keepSubscribed</code></td><td>Keeps the signals of streaming devices subscribed while not acquiring, so the device keeps the connection</td></tr>
+<tr><td><code>Instance::removeDevice</code></td><td><code>daq_session.cpp:470</code></td><td>Removes a device</td></tr>
+<tr><td><code>Device::getSignalsRecursive</code>, <code>getDomainSignal</code></td><td><code>daq_session.cpp:506</code> <code>devices</code></td><td>Lists all signals; those with a domain (time) signal are measurement signals</td></tr>
+<tr><td><code>getDescriptor()</code>, <code>getUnit()</code>, <code>getRule()</code>, <code>getTickResolution()</code></td><td><code>daq_session.cpp:92</code>–<code>129</code></td><td>Unit and sample rate (from the linear rule of the domain signal and the tick resolution)</td></tr>
+<tr><td><code>getVisibleProperties</code>, <code>getPropertyValue</code></td><td><code>daq_session.cpp:569</code>–<code>611</code></td><td>Reads device and channel properties; the property panel builds its editors from them</td></tr>
+<tr><td><code>setPropertyValue</code></td><td><code>daq_session.cpp:646</code> <code>setProperty</code></td><td>Changes a property, e.g. the sample rate <code>GlobalSampleRate</code></td></tr>
+<tr><td><code>StreamReaderBuilder</code></td><td><code>src\core\acquisition_engine.cpp:174</code></td><td>Creates a reader per channel: values as double, time as int64 ticks</td></tr>
+<tr><td><code>StreamReader::readWithDomain</code></td><td><code>acquisition_engine.cpp:275</code></td><td>The acquisition loop: reads a block of values and times</td></tr>
+<tr><td><code>StreamReaderFromExisting</code></td><td><code>acquisition_engine.cpp:279</code></td><td>Continues with a new reader when the signal format changes (e.g. a new sample rate)</td></tr>
+<tr><td><code>StreamReader&lt;double, int64_t&gt;</code></td><td><code>src\core\diagnostics.cpp:93</code></td><td>Diagnostic mode (<code>--diagnose</code>) reads every signal for a few seconds</td></tr>
+</table>
+<div class="tip">The markers <code>// [learn:xxx]</code> in the code (e.g. <code>[learn:add-device]</code>, <code>[learn:read-loop]</code>) are the snippets shown in the program's Help pane under "How openDAQ Studio does it".
+Search for <code>[learn:</code> with <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">F</span> to list them all.</div>
+
+<h2>4. Features and their source code</h2>
+<table>
+<tr><th style="width:22%">Feature</th><th style="width:40%">Source</th><th>Notes</th></tr>
+<tr><td>Add device dialog</td><td><code>src\ui\add_device_dialog.cpp</code></td><td>Shows the result of <code>availableDevices()</code> or takes a typed connection string</td></tr>
+<tr><td>Device tree</td><td><code>MainWindow::refreshTree</code> (<code>main_window.cpp:1177</code>)</td><td>Built from <code>DaqSession::devices</code></td></tr>
+<tr><td>Property panel</td><td><code>src\ui\property_panel.cpp</code> <code>createEditor</code>, <code>apply</code></td><td>Number box, check box or list depending on the property type; changes call <code>DaqSession::setProperty</code></td></tr>
+<tr><td>Channel table, two-point scaling, tare</td><td><code>src\ui\channel_table_widget.cpp</code> (<code>twoPointCalibration</code> line 257, <code>[learn:tare]</code> line 49)</td><td>Only sets a, b and tare of the <code>Channel</code>; <code>Channel::apply</code> uses them while acquiring</td></tr>
+<tr><td>Start / stop acquisition</td><td><code>MainWindow::toggleAcquisition</code> (<code>main_window.cpp:354</code>) <span class="arrow">→</span> <code>AcquisitionEngine::start</code> / <code>stop</code></td><td>Stop waits until everything read has been stored</td></tr>
+<tr><td>Connection loss and reconnect</td><td><code>MainWindow::checkConnection</code>, <code>tryReconnect</code> (<code>main_window.cpp:249</code>, <code>292</code>)</td><td>No data for 5 s means the connection is lost; retry every 4 s</td></tr>
+<tr><td>Gap detection</td><td><code>acquisition_engine.cpp:308</code> (<code>[learn:find-gaps]</code>)</td><td>Compares the tick distance of neighbouring samples</td></tr>
+<tr><td>Waveform (Y-t)</td><td><code>src\ui\yt_plot_widget.cpp</code> <code>paintEvent</code> (line 203)</td><td>Draws only min and max per pixel (the envelope of <code>SampleBuffer</code>), so millions of samples redraw in real time</td></tr>
+<tr><td>Numeric, gauge, bar, X-Y, spectrum panels</td><td><code>src\ui\panels.cpp</code>, <code>panels_extra.cpp</code>; created in <code>panel_factory.cpp</code></td><td>New panel type: derive from <code>DashboardPanel</code>, add it to <code>panelTypes()</code> and <code>createPanel()</code></td></tr>
+<tr><td>FFT, filters, formulas</td><td><code>src\core\dsp.cpp</code>, <code>math_engine.cpp</code></td><td>Math channels are published like device channels, so they can be recorded and displayed</td></tr>
+<tr><td>Recording</td><td><code>src\core\recorder.cpp</code> (<code>start</code> line 40), <code>record_writers.cpp</code> (CSV, TDMS), <code>hdf5_io.cpp</code></td><td>New file format: implement <code>open</code>, <code>append</code>, <code>close</code> of <code>RecordWriter</code></td></tr>
+<tr><td>Playback</td><td><code>src\core\file_reader.cpp</code>, <code>src\ui\playback_page.cpp</code></td><td>Reads CSV, TDMS and HDF5; cursor statistics (min, max, mean, RMS)</td></tr>
+<tr><td>Alarms</td><td><code>src\core\alarm_monitor.cpp</code> <code>onSamples</code></td><td>Checks the limits of every block and logs when a channel leaves and re-enters them</td></tr>
+<tr><td>Test sequences</td><td><code>src\core\test_sequence.cpp</code> <code>SequenceRunner</code></td><td>Wait, check and record steps, run in order with pass / fail</td></tr>
+<tr><td>PDF test report</td><td><code>src\core\report_writer.cpp</code> <code>writeReportPdf</code></td><td>Written with Qt's <code>QPdfWriter</code></td></tr>
+<tr><td>Users and permissions</td><td><code>src\core\user_store.cpp</code></td><td>Salted password hashes; three roles with different permissions</td></tr>
+<tr><td>Project files (.daqproj)</td><td><code>MainWindow::saveProjectFile</code>, <code>loadProjectFile</code> (<code>main_window.cpp:430</code>, <code>461</code>)</td><td>Devices, channel settings and panel layout as JSON</td></tr>
+<tr><td>Help pane</td><td><code>src\learn\learn_library.cpp</code>, <code>src\ui\learn_panel.cpp</code>; content in <code>learn\topics\*.md</code></td><td>Texts, examples and source files are compiled into the program, so the code shown is the code that was built</td></tr>
+</table>
+
+<h2>5. Threads and things to know</h2>
+<ul>
+<li><b>Three main threads</b>: the UI thread (Qt event loop), the acquisition thread (<code>AcquisitionEngine::run</code>) and the dispatch thread (<code>dispatchLoop</code>). The acquisition thread only reads, it does no file I/O, so the device's buffers do not overflow.</li>
+<li><b>Shared data</b>: <code>Channel</code> settings are <code>std::atomic</code> and <code>SampleBuffer</code> has its own lock, so the UI can change scaling or read data during acquisition.</li>
+<li><b>Qt and openDAQ names</b>: openDAQ headers use names such as <code>signals</code>, so the project defines <code>QT_NO_KEYWORDS</code>; write Qt signals and slots as <code>Q_SIGNALS</code>, <code>Q_SLOTS</code>, <code>Q_EMIT</code>.</li>
+<li><b>Modules</b>: openDAQ loads <code>*.module.dll</code> from the program folder at run time. The build step <code>copy_opendaq_runtime</code> copies the SDK DLLs and modules to <code>build\bin\Debug</code> (or <code>Release</code>).</li>
+</ul>
+
+<h2>6. Where to start changing things</h2>
+<table>
+<tr><th style="width:30%">Goal</th><th>Start here</th></tr>
+<tr><td>Write your own openDAQ program</td><td>Copy the closest example in <code>learn\examples\cpp</code> (e.g. <code>read_samples.cpp</code>); it only needs openDAQ, not Qt</td></tr>
+<tr><td>Process or output the data as it arrives</td><td>Write a class derived from <code>SampleSink</code> (<code>src\core\acquisition_engine.h</code>) and register it with <code>engine_-&gt;addSink()</code> in the <code>MainWindow</code> constructor</td></tr>
+<tr><td>Add a display panel</td><td><code>src\ui\panel_factory.cpp</code>; see <code>NumericPanel</code> in <code>panels.cpp</code></td></tr>
+<tr><td>Add a recording format</td><td><code>RecordWriter</code> in <code>src\core\record_writers.h</code>; see <code>CsvWriter</code></td></tr>
+<tr><td>Support a new device protocol</td><td>Write an openDAQ module (see <code>sdk\opendaq_sources\examples</code> and the help topic on developing your own module) and put the <code>.module.dll</code> next to <code>opendaq_studio.exe</code>; openDAQ Studio itself does not change</td></tr>
+</table>
+
+<div class="footer">openDAQ Studio 1.0.0 source package · Code tour</div>
+</body>
+</html>

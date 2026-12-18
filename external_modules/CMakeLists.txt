@@ -51,6 +51,19 @@ if (OPENDAQ_ENABLE_WEBSOCKET_STREAMING AND (DAQMODULES_OPENDAQ_CLIENT_MODULE OR 
             ${FC_PARAMS}
         )
 
+        # Declared before the module's own copy (the first FetchContent_Declare wins) to add a patch: larger TCP receive buffer.
+        opendaq_get_custom_fetch_content_params(ws-streaming WS_FC_PARAMS)
+        FetchContent_Declare(
+            ws-streaming
+            GIT_REPOSITORY https://github.com/openDAQ/ws-streaming
+            GIT_TAG        70d7490b5c86ec6d9a0c3af5c29b87bd8e31356f
+            GIT_PROGRESS   ON
+            GIT_SHALLOW    OFF
+            GIT_REMOTE_UPDATE_STRATEGY CHECKOUT
+            PATCH_COMMAND  ${CMAKE_COMMAND} -P ${CMAKE_SOURCE_DIR}/cmake/patch_ws_streaming.cmake
+            ${WS_FC_PARAMS}
+        )
+
         FetchContent_MakeAvailable(LtStreamingModulesModern)
         
         include("${ltstreamingmodulesmodern_SOURCE_DIR}/external/boost/Boost.cmake" OPTIONAL)

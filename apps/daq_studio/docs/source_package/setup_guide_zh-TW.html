@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<title>openDAQ Studio 原始碼的安裝與操作</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<h1>openDAQ Studio 原始碼的安裝與操作</h1>
+<p class="subtitle">用 Visual Studio 開啟、建置、執行並逐行追蹤 openDAQ Studio 1.0.0 的原始碼</p>
+<hr class="rule">
+
+<p>openDAQ Studio 是用 openDAQ SDK 與 Qt 6 寫成的量測軟體。這份原始碼套件包含程式的全部原始碼，以及預先編好的 openDAQ SDK，
+所以只需要編譯程式本身（約 3 到 5 分鐘），不必自己編譯整套 SDK。照下面的步驟做完，就能在 Visual Studio 按「開始」執行 openDAQ Studio，
+並用中斷點看每個功能是怎麼呼叫 openDAQ 的。</p>
+
+<table>
+<tr><th style="width:28%">需要的軟體</th><th>說明</th></tr>
+<tr><td>Windows 10 或 11（64 位元）</td><td>硬碟空間約 10 GB（Visual Studio、Qt 與建置檔）</td></tr>
+<tr><td>Visual Studio 2022 或 2026</td><td>免費的 Community 版即可，需勾選「使用 C++ 的桌面開發」</td></tr>
+<tr><td>Qt 6.5 以上（MSVC 64 位元）</td><td>本文以 Qt 6.8.3 為例，元件名稱為「MSVC 2022 64-bit」</td></tr>
+</table>
+
+<h2>1. 先解壓縮 openDAQ Studio 的原始碼套件</h2>
+<p>將 <code>openDAQ-Studio-1.0.0-source.zip</code> 解壓縮到不含中文與空白的路徑，例如 <code>C:\openDAQ-Studio-1.0.0-source</code>。解壓縮後如下：</p>
+<figure><img src="img/01_folder.png"><figcaption>原始碼套件的內容</figcaption></figure>
+<table>
+<tr><th style="width:30%">檔案 / 資料夾</th><th>內容</th></tr>
+<tr><td><code>generate_vs_solution.bat</code></td><td>雙擊後產生 Visual Studio 方案並開啟（步驟 4）</td></tr>
+<tr><td><code>app\src\core</code></td><td>量測核心：連線、擷取、緩衝、錄製、警報、數學通道（不含畫面）</td></tr>
+<tr><td><code>app\src\ui</code></td><td>主視窗、各種面板、波形圖（Qt Widgets）</td></tr>
+<tr><td><code>app\learn\examples</code></td><td>10 個獨立的 C++ 與 Python 範例，每個都可單獨執行</td></tr>
+<tr><td><code>app\tests</code></td><td>自動測試（使用模擬裝置）</td></tr>
+<tr><td><code>sdk\opendaq</code>、<code>sdk\hdf5</code></td><td>預先編好的 openDAQ SDK 3.41 與 HDF5，不需要修改</td></tr>
+<tr><td><code>CMakeLists.txt</code></td><td>專案設定（CMake），Visual Studio 方案由它產生</td></tr>
+<tr><td><code>docs</code></td><td>這份教學與《程式架構導覽》（繁中、英文 PDF）</td></tr>
+</table>
+
+<h2>2. 到 Microsoft 網頁下載並安裝 Visual Studio</h2>
+<ol>
+<li>開啟 <code>https://visualstudio.microsoft.com/zh-hant/downloads/</code>，下載 <b>Visual Studio Community</b>（2022 或 2026 皆可）。</li>
+<li>執行安裝程式，在「工作負載」勾選 <b>使用 C++ 的桌面開發</b>。右側的「安裝詳細資料」請確認有勾選
+<b>MSVC 建置工具 (x64/x86)</b>、<b>Windows 11 SDK</b> 與 <b>適用於 Windows 的 C++ CMake 工具</b>（預設都會勾選）。</li>
+<li>按「安裝」，等待完成（約 20 到 40 分鐘，視網路速度而定）。</li>
+</ol>
+<div class="note">已經安裝過 Visual Studio 的電腦，請開啟「Visual Studio Installer」，按「修改」確認上述項目都已勾選。</div>
+
+<h2>3. 安裝 Qt 6</h2>
+<p>openDAQ Studio 的畫面使用 Qt 6。請擇一方式安裝：</p>
+<h3>方式 A：Qt 官方安裝程式</h3>
+<ol>
+<li>開啟 <code>https://www.qt.io/download-qt-installer-oss</code> 下載 Qt Online Installer（需要免費的 Qt 帳號）。</li>
+<li>選擇「Custom installation」，展開 <b>Qt</b> <span class="arrow">→</span> <b>Qt 6.8.3</b>（或更新的 6.x 版），只要勾選 <b>MSVC 2022 64-bit</b>。</li>
+<li>安裝路徑保留 <code>C:\Qt</code>，安裝後會有 <code>C:\Qt\6.8.3\msvc2022_64</code> 資料夾。</li>
+</ol>
+<h3>方式 B：命令列安裝（不需 Qt 帳號，需已安裝 Python）</h3>
+<pre>pip install aqtinstall
+python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir C:\Qt</pre>
+<div class="tip">Qt 裝在 <code>C:\Qt</code>、<code>D:\Qt</code> 或使用者資料夾下的 <code>Qt</code> 時，步驟 4 的腳本會自動找到；裝在其他位置時，請看步驟 4 的說明。</div>
+
+<h2>4. 雙擊 generate_vs_solution.bat，產生 Visual Studio 方案</h2>
+<p>回到原始碼資料夾，雙擊 <code>generate_vs_solution.bat</code>。腳本會依序：</p>
+<ol>
+<li>找到 Visual Studio（2026 優先）與它內建的 CMake；</li>
+<li>找到 Qt 6（MSVC 64 位元）；</li>
+<li>在 <code>build</code> 資料夾產生方案 <code>openDAQStudio.sln</code>（Visual Studio 2026 為 <code>openDAQStudio.slnx</code>）；</li>
+<li>自動用 Visual Studio 開啟方案。</li>
+</ol>
+<figure><img src="img/02_generate.png"><figcaption>出現「4/4 完成」即表示方案已產生，按任意鍵關閉視窗</figcaption></figure>
+<p>Qt 裝在其他位置時，請在這個資料夾開啟命令提示字元，並把 Qt 路徑接在後面：</p>
+<pre>generate_vs_solution.bat E:\Tools\Qt\6.8.3\msvc2022_64</pre>
+<div class="note">之後若要重新開啟專案，直接在 Visual Studio 開啟 <code>build\openDAQStudio.sln</code>（或 <code>.slnx</code>）即可，不必再執行腳本。
+修改 <code>CMakeLists.txt</code> 後，Visual Studio 建置時會自動重新產生方案。</div>
+
+<h2>5. 在 Visual Studio 的「方案總管」瀏覽原始碼</h2>
+<p>Visual Studio 開啟後，右側「方案總管」的專案分成以下幾組（若沒有看到，請按「檢視 <span class="arrow">→</span> 方案總管」）：</p>
+<table>
+<tr><th style="width:26%">專案</th><th>內容</th></tr>
+<tr><td><b>daq_studio</b>（粗體）</td><td>啟動專案，也就是 openDAQ Studio 主程式（<code>main.cpp</code>）。按「開始」執行的就是它</td></tr>
+<tr><td>libraries <span class="arrow">→</span> daq_studio_core</td><td>量測核心，openDAQ API 幾乎都在這裡呼叫</td></tr>
+<tr><td>libraries <span class="arrow">→</span> daq_studio_ui</td><td>所有視窗與面板</td></tr>
+<tr><td>examples</td><td>10 個範例程式（例如 <code>example_connect_device</code>、<code>example_read_samples</code>）</td></tr>
+<tr><td>tests</td><td>自動測試</td></tr>
+<tr><td>build、CMakePredefinedTargets</td><td>建置用的輔助專案（ALL_BUILD、ZERO_CHECK 等），不需要修改</td></tr>
+</table>
+<figure><img src="img/03_vs_open.png"><figcaption>開啟 libraries <span class="arrow">→</span> daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp，可看到連線裝置的程式 <code>DaqSession::addDevice</code></figcaption></figure>
+
+<h2>6. 點選上方的「▶ 本機 Windows 偵錯工具」，建置並執行</h2>
+<ol>
+<li>確認工具列的組態為 <b>Debug</b>、平台為 <b>x64</b>。</li>
+<li>按 <b>▶ 本機 Windows 偵錯工具</b>（或按 <span class="kbd">F5</span>）。第一次會先建置全部專案，下方「輸出」視窗會顯示進度，約 3 到 5 分鐘。</li>
+<li>建置完成後，openDAQ Studio 會自動啟動。</li>
+</ol>
+<figure><img src="img/04_building.png"><figcaption>建置中：「輸出」視窗顯示正在編譯的檔案（左邊紅點是步驟 8 會用到的中斷點）</figcaption></figure>
+<figure class="app"><img src="img/06_app_started.png"><figcaption>建置完成後啟動的 openDAQ Studio</figcaption></figure>
+<div class="tip"><b>Debug</b> 組態不做最佳化，最適合用中斷點逐行追蹤；<b>Release</b> 組態執行較快。兩者都使用 Release 版的 Qt 與 openDAQ SDK，所以不需要另外安裝 Qt 的偵錯版本。</div>
+
+<h2>7. 連上裝置</h2>
+<h3>沒有硬體：使用模擬裝置</h3>
+<p>按歡迎畫面的「用模擬裝置開始」，或工具列的「模擬裝置」。程式會加入一台 openDAQ 參考裝置（<code>daqref://device0</code>），有兩個模擬的正弦波通道。</p>
+<h3>連接實體裝置：輸入 IP Address</h3>
+<ol>
+<li>電腦與裝置接在同一個網路，電腦端 IP 的前三碼要與裝置相同（例如裝置 192.168.1.10，電腦設為 192.168.1.x）。</li>
+<li>按工具列的「新增裝置」。清單會列出區域網路上找到的 openDAQ 裝置，選取後按「連線」。</li>
+<li>清單中沒有出現時，在「連線字串」輸入裝置的位址，例如 <code>daq.nd://192.168.1.10</code>（openDAQ 原生協定）或 <code>daq.lt://192.168.1.10</code>（HBK LT Streaming 裝置），再按「連線」。</li>
+</ol>
+<figure class="small"><img src="img/09_add_device.png"><figcaption>「新增裝置」對話框：選取找到的裝置，或在下方輸入連線字串</figcaption></figure>
+<p>連上後按「開始擷取」，波形圖、數值與通道表會即時更新：</p>
+<figure class="app"><img src="img/08_app_live.png"><figcaption>連上模擬裝置並開始擷取</figcaption></figure>
+<div class="note">找不到實體裝置時，請確認 Windows 防火牆允許 openDAQ Studio（第一次執行時 Windows 會詢問），以及電腦與裝置在同一個子網路。</div>
+
+<h2>8. 對照各功能的 C++ 原始碼</h2>
+<h3>用中斷點追蹤</h3>
+<ol>
+<li>在方案總管開啟 <code>libraries <span class="arrow">→</span> daq_studio_core <span class="arrow">→</span> Source Files <span class="arrow">→</span> daq_session.cpp</code>，找到 <code>DaqSession::addDevice</code>（約第 405 行，<code>instance_.addDevice(...)</code>）。也可以按 <span class="kbd">Ctrl</span>+<span class="kbd">,</span> 輸入 daq_session.cpp 直接開啟，再按 <span class="kbd">Ctrl</span>+<span class="kbd">G</span> 輸入 405 跳到該行。</li>
+<li>在行號左邊點一下，出現紅點就是中斷點。</li>
+<li>按 <span class="kbd">F5</span> 執行，在程式中按「用模擬裝置開始」或「新增裝置」。程式會停在中斷點，下方可看到變數的值與「呼叫堆疊」：
+從按鈕 <code>MainWindow::addSimulatedDevice</code> <span class="arrow">→</span> <code>MainWindow::connectTo</code> <span class="arrow">→</span> <code>DaqSession::addDevice</code> <span class="arrow">→</span> openDAQ 的 <code>Instance::addDevice</code>。</li>
+<li>按 <span class="kbd">F10</span> 逐行執行、<span class="kbd">F11</span> 進入函式、<span class="kbd">F5</span> 繼續執行。</li>
+</ol>
+<figure><img src="img/07_breakpoint.png"><figcaption>停在中斷點：左下是變數，右下的呼叫堆疊顯示從按鈕到 openDAQ API 的路徑</figcaption></figure>
+
+<h3>各功能對應的程式碼</h3>
+<table>
+<tr><th style="width:22%">功能（畫面上的操作）</th><th style="width:36%">原始碼位置</th><th>使用的 openDAQ API</th></tr>
+<tr><td>搜尋裝置</td><td><code>core\daq_session.cpp</code> <code>DaqSession::availableDevices</code></td><td><code>Instance::getAvailableDevices</code></td></tr>
+<tr><td>連線（輸入 IP、Connect）</td><td><code>core\daq_session.cpp</code> <code>DaqSession::addDevice</code></td><td><code>Instance::addDevice</code></td></tr>
+<tr><td>列出通道</td><td><code>core\daq_session.cpp</code> <code>DaqSession::devices</code></td><td><code>Device::getSignalsRecursive</code>、<code>Signal::getDescriptor</code></td></tr>
+<tr><td>設定取樣率等裝置屬性</td><td><code>core\daq_session.cpp</code> <code>DaqSession::setProperty</code>、<code>ui\property_panel.cpp</code></td><td><code>getVisibleProperties</code>、<code>setPropertyValue</code></td></tr>
+<tr><td>開始 / 停止擷取</td><td><code>core\acquisition_engine.cpp</code> <code>AcquisitionEngine::start</code>、<code>run</code></td><td><code>StreamReaderBuilder</code>、<code>StreamReader::readWithDomain</code></td></tr>
+<tr><td>兩點縮放（Scaling）</td><td><code>ui\channel_table_widget.cpp</code> <code>twoPointCalibration</code></td><td>在程式端換算（y = a·x + b）</td></tr>
+<tr><td>歸零（Set Zero / Tare）</td><td><code>ui\channel_table_widget.cpp</code>（標記 <code>[learn:tare]</code>）</td><td>在程式端換算</td></tr>
+<tr><td>錄製成 CSV / TDMS / HDF5</td><td><code>core\recorder.cpp</code>、<code>core\record_writers.cpp</code>、<code>core\hdf5_io.cpp</code></td><td>使用擷取到的資料</td></tr>
+<tr><td>波形圖</td><td><code>ui\yt_plot_widget.cpp</code> <code>YtPlotWidget::paintEvent</code></td><td>使用擷取到的資料</td></tr>
+</table>
+<p>完整的程式架構、資料流程與所有 openDAQ API 的呼叫位置，請看 <code>docs\openDAQ_Studio_Code_Tour_zh-TW.pdf</code>《程式架構導覽》。</p>
+
+<h3>在程式中直接看寫法</h3>
+<p>openDAQ Studio 本身也能顯示程式碼：按工具列的「說明模式」，或在任何面板按右鍵選「說明」、按面板右上角的 <code>&lt;/&gt;</code>，
+右側會出現「程式說明」，分成「說明」、「範例」（可直接執行的 C++ / Python 範例）與「openDAQ Studio 的寫法」（就是這份原始碼裡對應的片段）。</p>
+<figure><img src="img/10_explain.png"><figcaption>程式說明面板（1）：說明、範例程式與 openDAQ Studio 自己的原始碼</figcaption></figure>
+
+<h2>9. 執行範例程式與自動測試</h2>
+<ul>
+<li><b>範例程式</b>：在方案總管 <code>examples</code> 對專案（例如 <code>example_read_samples</code>）按右鍵 <span class="arrow">→</span>「設定為啟始專案」，再按 <span class="kbd">F5</span>。
+範例預設連線模擬裝置；要連實體裝置時，對專案按右鍵 <span class="arrow">→</span>「屬性 <span class="arrow">→</span> 偵錯 <span class="arrow">→</span> 命令引數」，輸入連線字串，例如 <code>daq.nd://192.168.1.10 AI0 5</code>（連線字串、訊號名稱、秒數，每個範例開頭的註解有說明）。要改回主程式時，對 <code>daq_studio</code> 設定為啟始專案。</li>
+<li><b>自動測試</b>：先建置方案（<span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">B</span>），再從「工具 <span class="arrow">→</span> 命令列 <span class="arrow">→</span> 開發人員命令提示字元」進入 <code>build</code> 資料夾，執行 <code>ctest -C Debug</code>。全部 17 項應該通過（約 2 分鐘）。</li>
+</ul>
+
+<h2>10. 常見問題</h2>
+<table>
+<tr><th style="width:34%">狀況</th><th>處理方式</th></tr>
+<tr><td>腳本顯示「找不到 Visual Studio」或「沒有安裝 C++ 工具」</td><td>依步驟 2 用 Visual Studio Installer 加裝「使用 C++ 的桌面開發」。</td></tr>
+<tr><td>腳本顯示「找不到 Qt 6」</td><td>確認已安裝「MSVC 2022 64-bit」元件（不是 MinGW），或依步驟 4 把 Qt 路徑接在指令後面。</td></tr>
+<tr><td>建置時出現 Qt 或 openDAQ 的連結錯誤</td><td>確認平台是 <b>x64</b>。改過 Qt 版本時，請刪除 <code>build</code> 資料夾後重新執行腳本。</td></tr>
+<tr><td>執行時說缺少 Qt6Core.dll 等檔案</td><td>建置時會用 windeployqt 自動複製 Qt 的 DLL。請重新建置 <code>daq_studio</code> 專案，並確認「輸出」視窗沒有 windeployqt 的錯誤。</td></tr>
+<tr><td>連不上實體裝置</td><td>參考步驟 7 的網路設定與防火牆說明，也可在命令列執行 <code>opendaq_studio.exe --diagnose daq.nd://&lt;IP&gt;</code> 產生診斷紀錄。</td></tr>
+</table>
+
+<div class="footer">openDAQ Studio 1.0.0 原始碼套件 ・ openDAQ SDK 3.41（Apache License 2.0）・ Qt 6（LGPL v3）</div>
+</body>
+</html>
